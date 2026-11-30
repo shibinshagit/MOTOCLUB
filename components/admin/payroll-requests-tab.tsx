@@ -29,7 +29,8 @@ import {
   AlertCircle,
   TrendingUp,
   Briefcase,
-  Trash2
+  Trash2,
+  Phone
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { useConfirm } from "@/hooks/use-confirm"
@@ -139,6 +140,11 @@ export default function PayrollRequestsTab({
   const [history, setHistory] = useState<any[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
 
+  // Staff Payroll Details & History Modal state
+  const [selectedStaffForDetails, setSelectedStaffForDetails] = useState<any | null>(null)
+  const [staffHistory, setStaffHistory] = useState<any[]>([])
+  const [isLoadingStaffHistory, setIsLoadingStaffHistory] = useState(false)
+
   const { toast } = useToast()
   const { confirm, ConfirmDialog } = useConfirm()
 
@@ -210,6 +216,41 @@ export default function PayrollRequestsTab({
     if (activeSubTab === "history") fetchHistory()
   }, [deviceId, selectedMonth, filterMode, startDate, endDate, activeSubTab, requestFilterType, requestFilterStatus])
 
+  // Fetch individual staff transaction history
+  const fetchStaffHistory = async (staffId: number) => {
+    if (!deviceId || !staffId) return
+    setIsLoadingStaffHistory(true)
+    try {
+      const res = await getSalaryPaymentHistory(deviceId, staffId)
+      if (res.success) {
+        setStaffHistory(res.data)
+      } else {
+        setStaffHistory([])
+      }
+    } catch (err) {
+      console.error("Error loading staff salary history:", err)
+      setStaffHistory([])
+    } finally {
+      setIsLoadingStaffHistory(false)
+    }
+  }
+
+  // Open Staff Details Modal
+  const handleOpenStaffDetails = (staff: any) => {
+    setSelectedStaffForDetails(staff)
+    fetchStaffHistory(staff.staffId)
+  }
+
+  // Keep selectedStaffForDetails updated when payroll summary updates
+  useEffect(() => {
+    if (selectedStaffForDetails && payrollSummary?.summary) {
+      const updated = payrollSummary.summary.find((s: any) => s.staffId === selectedStaffForDetails.staffId)
+      if (updated) {
+        setSelectedStaffForDetails(updated)
+      }
+    }
+  }, [payrollSummary])
+
   // Open Pay Modal for a staff member
   const handleOpenPayModal = (staff: any) => {
     setSelectedStaffForPay(staff)
@@ -266,6 +307,9 @@ export default function PayrollRequestsTab({
         fetchPayroll()
         fetchRequests()
         fetchHistory()
+        if (selectedStaffForDetails) {
+          fetchStaffHistory(selectedStaffForDetails.staffId)
+        }
       } else {
         notifyError(toast, res.message || "Failed to pay advance", "Error")
       }
@@ -312,6 +356,9 @@ export default function PayrollRequestsTab({
         notifySuccess(toast, res.message, "Success")
         setIsPaySalaryOpen(false)
         fetchPayroll()
+        if (selectedStaffForDetails) {
+          fetchStaffHistory(selectedStaffForDetails.staffId)
+        }
       } else {
         notifyError(toast, res.message, "Error")
       }
@@ -343,6 +390,10 @@ export default function PayrollRequestsTab({
         notifyError(toast, res.message, "Cannot delete")
       }
       fetchRequests()
+      fetchPayroll()
+      if (selectedStaffForDetails) {
+        fetchStaffHistory(selectedStaffForDetails.staffId)
+      }
     } catch (err: any) {
       notifyError(toast, err.message || "Failed to delete request", "Error")
     } finally {
@@ -365,6 +416,10 @@ export default function PayrollRequestsTab({
         notifySuccess(toast, res.message, "Success")
         setActionModal({ isOpen: false, request: null, action: "Approved", remarks: "", paymentMethod: "Cash" })
         fetchRequests()
+        fetchPayroll()
+        if (selectedStaffForDetails) {
+          fetchStaffHistory(selectedStaffForDetails.staffId)
+        }
       } else {
         notifyError(toast, res.message, "Error")
       }
@@ -575,9 +630,13 @@ export default function PayrollRequestsTab({
                   </thead>
                   <tbody className="divide-y">
                     {payrollSummary?.summary?.map((staff: any) => (
-                      <tr key={staff.staffId} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={staff.staffId}
+                        onClick={() => handleOpenStaffDetails(staff)}
+                        className="cursor-pointer hover:bg-slate-50 transition-colors group"
+                      >
                         <td className="p-3">
-                          <p className="font-semibold text-slate-900">{staff.name}</p>
+                          <p className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">{staff.name}</p>
                           <p className="text-xs text-slate-500">{staff.phone}</p>
                         </td>
                         <td className="p-3 text-slate-700 font-medium">{staff.position}</td>
@@ -600,11 +659,14 @@ export default function PayrollRequestsTab({
                           {staff.paidAmount > 0 ? formatCurr(staff.paidAmount) : "-"}
                         </td>
                         <td className="p-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => handleOpenAdvanceModal(staff)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenAdvanceModal(staff)
+                              }}
                               className="h-8 text-xs border-amber-300 text-amber-800 hover:bg-amber-50"
                             >
                               <CreditCard className="h-3.5 w-3.5 mr-1 text-amber-600" />
@@ -613,7 +675,10 @@ export default function PayrollRequestsTab({
                             <Button
                               size="sm"
                               variant={staff.paymentStatus === "Unpaid" ? "default" : "outline"}
-                              onClick={() => handleOpenPayModal(staff)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenPayModal(staff)
+                              }}
                               className="h-8 text-xs"
                             >
                               <Banknote className="h-3.5 w-3.5 mr-1" />
@@ -1234,6 +1299,250 @@ export default function PayrollRequestsTab({
             >
               {isSubmittingRequestAction && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               Confirm {actionModal.action}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Staff Payroll Details & Transaction History Modal */}
+      <Dialog
+        open={!!selectedStaffForDetails}
+        onOpenChange={(open) => {
+          if (!open) setSelectedStaffForDetails(null)
+        }}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+          {/* Header */}
+          <DialogHeader className="p-6 pb-4 border-b bg-slate-50/50">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <DialogTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                  <UserCheck className="h-5 w-5 text-blue-600" />
+                  <span>{selectedStaffForDetails?.name}</span>
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                    {selectedStaffForDetails?.position || "Staff"}
+                  </span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {selectedStaffForDetails?.phone && (
+                    <span className="flex items-center gap-1">
+                      <Phone className="h-3 w-3 text-slate-400" />
+                      {selectedStaffForDetails.phone}
+                    </span>
+                  )}
+                  <span>
+                    Period:{" "}
+                    <strong className="text-slate-700">
+                      {filterMode === "custom" && startDate && endDate
+                        ? `${startDate} to ${endDate}`
+                        : selectedMonth}
+                    </strong>
+                  </span>
+                </DialogDescription>
+              </div>
+
+              {/* Action Buttons inside Modal */}
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleOpenAdvanceModal(selectedStaffForDetails)}
+                  className="h-8 text-xs border-amber-300 text-amber-800 hover:bg-amber-50"
+                >
+                  <CreditCard className="h-3.5 w-3.5 mr-1.5 text-amber-600" />
+                  Pay Advance
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectedStaffForDetails?.paymentStatus === "Unpaid" ? "default" : "outline"}
+                  onClick={() => handleOpenPayModal(selectedStaffForDetails)}
+                  className="h-8 text-xs"
+                >
+                  <Banknote className="h-3.5 w-3.5 mr-1.5" />
+                  {selectedStaffForDetails?.paymentStatus === "Unpaid" ? "Pay Salary" : "Edit / Manage"}
+                </Button>
+              </div>
+            </div>
+          </DialogHeader>
+
+          {/* Scrollable Body */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {/* 1. Current Period Salary Details */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+                Salary & Deductions ({filterMode === "custom" ? "Selected Range" : selectedMonth})
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                  <span className="text-xs text-slate-500 font-medium">Base Salary</span>
+                  <p className="text-base font-bold text-slate-900 mt-1">
+                    {formatCurr(selectedStaffForDetails?.baseSalary || 0)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200/80">
+                  <span className="text-xs text-amber-700 font-medium">Advance Taken</span>
+                  <p className="text-base font-bold text-amber-800 mt-1">
+                    {formatCurr(selectedStaffForDetails?.advanceTaken || 0)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-purple-50/60 rounded-xl border border-purple-200/80">
+                  <span className="text-xs text-purple-700 font-medium">Store Credit Balance</span>
+                  <p className="text-base font-bold text-purple-800 mt-1">
+                    {formatCurr(selectedStaffForDetails?.staffPurchaseOutstanding || 0)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/80">
+                  <span className="text-xs text-emerald-700 font-medium">Net Paid Salary</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <p className="text-base font-bold text-emerald-800">
+                      {selectedStaffForDetails?.paidAmount > 0
+                        ? formatCurr(selectedStaffForDetails.paidAmount)
+                        : "-"}
+                    </p>
+                    {selectedStaffForDetails?.paymentStatus === "Approved" || selectedStaffForDetails?.paymentStatus === "Paid" ? (
+                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4">
+                        Paid
+                      </Badge>
+                    ) : selectedStaffForDetails?.paymentStatus === "Pending Verification" ? (
+                      <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4">
+                        Pending
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-slate-200 text-slate-700 hover:bg-slate-200 text-[10px] px-1.5 py-0 h-4">
+                        Unpaid
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Full Transaction & Payment History */}
+            <div>
+              <div className="flex items-center justify-between mb-2.5">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    Transaction & Payment History
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    All salary payments, direct advances, and staff advance requests (latest on top)
+                  </p>
+                </div>
+                <Badge variant="outline" className="text-xs font-medium text-slate-600 bg-slate-50">
+                  {staffHistory.length} {staffHistory.length === 1 ? "Record" : "Records"}
+                </Badge>
+              </div>
+
+              <div className="border rounded-xl overflow-hidden bg-white shadow-sm">
+                {isLoadingStaffHistory ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-5 w-5 animate-spin text-blue-600 mr-2" />
+                    <span className="text-xs font-medium text-slate-600">Loading transaction history...</span>
+                  </div>
+                ) : staffHistory.length === 0 ? (
+                  <div className="text-center py-10 text-slate-500 text-xs">
+                    No payment or advance transaction history found for this staff member.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto max-h-[340px]">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="sticky top-0 bg-slate-100 border-b z-10">
+                        <tr className="uppercase text-[10px] text-slate-600 font-bold">
+                          <th className="p-2.5">Date</th>
+                          <th className="p-2.5">Type</th>
+                          <th className="p-2.5">Month</th>
+                          <th className="p-2.5">Details / Remarks</th>
+                          <th className="p-2.5">Amount</th>
+                          <th className="p-2.5">Method</th>
+                          <th className="p-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {staffHistory.map((item: any) => {
+                          const isAdvance =
+                            item.payment_type?.includes("Advance") ||
+                            item.id?.toString().startsWith("req_")
+                          const isCredit = item.payment_type?.includes("Credit")
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="p-2.5 font-medium text-slate-700 whitespace-nowrap">
+                                {formatDateVal(item.payment_date)}
+                              </td>
+                              <td className="p-2.5 whitespace-nowrap">
+                                {isCredit ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-purple-300 text-purple-800 bg-purple-50 text-[10px] font-semibold"
+                                  >
+                                    🛍️ {item.payment_type || "Staff Credit"}
+                                  </Badge>
+                                ) : isAdvance ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-amber-300 text-amber-800 bg-amber-50 text-[10px] font-semibold"
+                                  >
+                                    💵 {item.payment_type || "Salary Advance"}
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-emerald-300 text-emerald-800 bg-emerald-50 text-[10px] font-semibold"
+                                  >
+                                    💼 Regular Salary
+                                  </Badge>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-slate-600 whitespace-nowrap font-medium">
+                                {item.payment_month || "-"}
+                              </td>
+                              <td
+                                className="p-2.5 text-slate-600 max-w-[220px] truncate"
+                                title={item.remarks || item.notes || ""}
+                              >
+                                {isAdvance || isCredit ? (
+                                  <span>{item.remarks || item.notes || "Advance / Credit payout"}</span>
+                                ) : (
+                                  <span>
+                                    Base: {formatCurr(item.base_salary)}
+                                    {Number(item.bonus || 0) > 0 && ` | +Bonus: ${formatCurr(item.bonus)}`}
+                                    {(Number(item.advance_deduction || 0) > 0 || Number(item.other_deductions || 0) > 0) &&
+                                      ` | -Ded: ${formatCurr(Number(item.advance_deduction || 0) + Number(item.other_deductions || 0))}`}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-2.5 font-bold text-slate-900 whitespace-nowrap">
+                                {formatCurr(Number(item.net_salary ?? item.amount ?? 0))}
+                              </td>
+                              <td className="p-2.5 text-slate-600 whitespace-nowrap">
+                                {item.payment_method || "Cash"}
+                              </td>
+                              <td className="p-2.5 whitespace-nowrap">
+                                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">
+                                  {item.status || "Paid"}
+                                </Badge>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <DialogFooter className="p-4 border-t bg-slate-50/50">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedStaffForDetails(null)}
+            >
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
