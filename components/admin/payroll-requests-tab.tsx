@@ -94,6 +94,7 @@ export default function PayrollRequestsTab({
   const [isPaySalaryOpen, setIsPaySalaryOpen] = useState(false)
   const [selectedStaffForPay, setSelectedStaffForPay] = useState<any>(null)
   const [payForm, setPayForm] = useState<{
+    existingPaymentId?: number | null
     paymentMonth: string
     paymentDate: string
     baseSalary: number | string
@@ -106,6 +107,7 @@ export default function PayrollRequestsTab({
     notes: string
     status: string
   }>({
+    existingPaymentId: null,
     paymentMonth: "",
     paymentDate: new Date().toISOString().split("T")[0],
     baseSalary: "",
@@ -293,6 +295,7 @@ export default function PayrollRequestsTab({
     setSelectedStaffForPay(staff)
     const initialMonth = staff.paymentDetails?.payment_month || (filterMode === "custom" && startDate ? startDate.slice(0, 7) : selectedMonth)
     setPayForm({
+      existingPaymentId: staff.paymentDetails?.id || null,
       paymentMonth: initialMonth,
       paymentDate: staff.paymentDetails?.payment_date ? (staff.paymentDetails.payment_date instanceof Date ? staff.paymentDetails.payment_date.toISOString().split("T")[0] : String(staff.paymentDetails.payment_date).split("T")[0]) : new Date().toISOString().split("T")[0],
       baseSalary: Number(staff.baseSalary || 0) > 0 ? staff.baseSalary : "",
@@ -486,6 +489,7 @@ export default function PayrollRequestsTab({
     setIsSubmittingPay(true)
     try {
       const res = await createSalaryPayment({
+        existingPaymentId: payForm.existingPaymentId || undefined,
         staffId: selectedStaffForPay.staffId,
         deviceId,
         paymentMonth: payForm.paymentMonth || (filterMode === "custom" && startDate ? startDate.slice(0, 7) : selectedMonth),

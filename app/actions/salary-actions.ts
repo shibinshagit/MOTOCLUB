@@ -319,6 +319,7 @@ export async function getStaffPayrollSummary(
 
 // Create or record a salary payment
 export async function createSalaryPayment(data: {
+  existingPaymentId?: number
   staffId: number
   deviceId: number
   companyId?: number
@@ -394,14 +395,48 @@ export async function createSalaryPayment(data: {
       }
     }
 
-    // 2. Check if payment already exists for this staff and month
-    const existing = await sql`
-      SELECT id FROM salary_payments
-      WHERE staff_id = ${data.staffId} AND payment_month = ${data.paymentMonth}
-      LIMIT 1
-    `
+    // 2. Locate existing payment record:
+    // If existingPaymentId is provided (from Edit / Manage), locate that exact record and update it in place.
+    // Otherwise, check if a payment already exists for this staff in that month.
+    let paymentId: number | null = null
 
-    let paymentId: number
+    if (data.existingPaymentId) {
+      const existingById = await sql`
+        SELECT id FROM salary_payments
+        WHERE id = ${data.existingPaymentId}
+        LIMIT 1
+      `
+      if (existingById.length > 0) {
+        paymentId = existingById[0].id
+
+        // Check if ANOTHER distinct payment record already exists for this staff in the target month
+        const conflict = await sql`
+          SELECT id FROM salary_payments
+          WHERE staff_id = ${data.staffId} 
+            AND payment_month = ${data.paymentMonth}
+            AND id != ${paymentId}
+          LIMIT 1
+        `
+        if (conflict.length > 0) {
+          return {
+            success: false,
+            message: `A salary payment for ${data.paymentMonth} already exists for ${staffName}.`
+          }
+        }
+      }
+    }
+
+    if (!paymentId) {
+      const existing = await sql`
+        SELECT id FROM salary_payments
+        WHERE staff_id = ${data.staffId} AND payment_month = ${data.paymentMonth}
+        LIMIT 1
+      `
+      if (existing.length > 0) {
+        paymentId = existing[0].id
+      }
+    }
+
     const calculatedNetSalary = Math.max(
       0,
       Number(data.baseSalary || 0) +
@@ -411,11 +446,11 @@ export async function createSalaryPayment(data: {
         Number(data.otherDeductions || 0)
     )
 
-    if (existing.length > 0) {
-      paymentId = existing[0].id
+    if (paymentId) {
       await sql`
         UPDATE salary_payments
         SET 
+          payment_month = ${data.paymentMonth},
           payment_date = ${data.paymentDate},
           base_salary = ${data.baseSalary},
           bonus = ${data.bonus},
