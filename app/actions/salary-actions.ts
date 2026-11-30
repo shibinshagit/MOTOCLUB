@@ -616,33 +616,38 @@ export async function getSalaryPaymentHistory(deviceId: number, staffId?: number
       }
     })
 
-    const getMonthKey = (item: any) => {
-      if (item.payment_month && item.payment_month !== "-") return item.payment_month
-      if (item.payment_date) return String(item.payment_date).slice(0, 7)
-      if (item.created_at) return String(item.created_at).slice(0, 7)
-      return ""
+    const getSortTimestamp = (item: any) => {
+      // 1. Primary: explicit payment_date
+      if (item.payment_date) {
+        const t = new Date(item.payment_date).getTime()
+        if (!isNaN(t) && t > 0) return t
+      }
+      // 2. Fallback: approved_at or created_at
+      const fallbackStr = item.approved_at || item.created_at
+      if (fallbackStr) {
+        const t = new Date(fallbackStr).getTime()
+        if (!isNaN(t) && t > 0) return t
+      }
+      return 0
     }
 
     const combinedHistory = [...formattedPayments, ...formattedAdvances].sort((a, b) => {
-      const monthA = getMonthKey(a)
-      const monthB = getMonthKey(b)
-      if (monthA !== monthB) {
-        return monthB.localeCompare(monthA)
+      // Primary: latest payment date first (DESCENDING)
+      const timeA = getSortTimestamp(a)
+      const timeB = getSortTimestamp(b)
+      if (timeA !== timeB) {
+        return timeB - timeA
       }
 
-      const isAdvA = a.payment_type?.toLowerCase().includes("advance") || a.id?.toString().startsWith("req_")
-      const isAdvB = b.payment_type?.toLowerCase().includes("advance") || b.id?.toString().startsWith("req_")
+      // Secondary: creation timestamp descending (newest logged first)
+      const createdA = new Date(a.created_at || 0).getTime()
+      const createdB = new Date(b.created_at || 0).getTime()
+      if (createdA !== createdB) {
+        return createdB - createdA
+      }
 
-      // Within the same period/month: advances appear before regular salary
-      if (isAdvA && !isAdvB) return -1
-      if (!isAdvA && isAdvB) return 1
-
-      // In the order payments were given (chronological order)
-      const timeA = new Date(a.approved_at || a.created_at || a.payment_date).getTime()
-      const timeB = new Date(b.approved_at || b.created_at || b.payment_date).getTime()
-      if (timeA !== timeB) return timeA - timeB
-
-      return String(a.id).localeCompare(String(b.id))
+      // Fallback: ID descending
+      return String(b.id).localeCompare(String(a.id))
     })
 
     return { success: true, data: combinedHistory }
