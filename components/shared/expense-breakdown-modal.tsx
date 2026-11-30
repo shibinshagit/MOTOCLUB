@@ -26,6 +26,7 @@ import {
   CreditCard,
   Ban,
   CheckCircle2,
+  ChevronRight,
 } from "lucide-react"
 
 interface ExpenseBreakdownModalProps {
@@ -55,6 +56,21 @@ function formatCurrency(amount: number, currency = "INR"): string {
   return isNegative ? `-${symbol}${formatted}` : `${symbol}${formatted}`
 }
 
+function formatItemDate(dateStr: string): string {
+  if (!dateStr) return "-"
+  try {
+    const d = new Date(dateStr)
+    if (isNaN(d.getTime())) return dateStr.split("T")[0] || dateStr
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(d)
+  } catch {
+    return dateStr.slice(0, 10)
+  }
+}
+
 export function ExpenseBreakdownModal({
   isOpen,
   onClose,
@@ -67,6 +83,27 @@ export function ExpenseBreakdownModal({
   const [data, setData] = useState<ExpenseBreakdownData | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({})
+
+  const toggleCategory = (cat: string) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [cat]: !prev[cat],
+    }))
+  }
+
+  const isAnyExpanded = Object.values(expandedCategories).some(Boolean)
+  const toggleAll = () => {
+    if (isAnyExpanded) {
+      setExpandedCategories({})
+    } else {
+      const all: Record<string, boolean> = {}
+      data?.expenseBreakdown?.forEach((item) => {
+        all[item.category] = true
+      })
+      setExpandedCategories(all)
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) return
@@ -183,28 +220,97 @@ export function ExpenseBreakdownModal({
                       Operating Expenses by Category
                     </h4>
                   </div>
-                  <Badge variant="secondary" className="text-[10px] bg-slate-100 text-slate-700 font-medium">
-                    {data.expenseBreakdown?.length || 0} Categories
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    {data.expenseBreakdown && data.expenseBreakdown.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={toggleAll}
+                        className="h-6 text-[10px] px-2 text-rose-700 hover:text-rose-800 hover:bg-rose-50 font-medium"
+                      >
+                        {isAnyExpanded ? "Collapse All" : "Expand All"}
+                      </Button>
+                    )}
+                    <Badge variant="secondary" className="text-[10px] bg-slate-100 text-slate-700 font-medium">
+                      {data.expenseBreakdown?.length || 0} Categories
+                    </Badge>
+                  </div>
                 </div>
 
                 {data.expenseBreakdown && data.expenseBreakdown.length > 0 ? (
                   <div className="space-y-2">
                     {data.expenseBreakdown.map((item, idx) => {
                       const pct = data.operatingExpenses > 0 ? ((item.amount / data.operatingExpenses) * 100).toFixed(1) : "0.0"
+                      const isExpanded = !!expandedCategories[item.category]
+                      const itemCount = item.items?.length || item.count || 0
+
                       return (
                         <div
                           key={idx}
-                          className="flex items-center justify-between text-xs py-2 px-3 rounded-lg bg-slate-50 hover:bg-slate-100/80 transition-colors border border-slate-100"
+                          className="rounded-lg border border-slate-200/80 bg-white overflow-hidden transition-all shadow-xs"
                         >
-                          <div className="flex items-center gap-2 font-medium text-slate-700">
-                            <div className="h-2 w-2 rounded-full bg-rose-500" />
-                            <span>{item.category}</span>
+                          {/* Category Header Row (Clickable) */}
+                          <div
+                            onClick={() => toggleCategory(item.category)}
+                            className="flex items-center justify-between text-xs py-2.5 px-3 bg-slate-50 hover:bg-rose-50/40 transition-colors cursor-pointer select-none"
+                          >
+                            <div className="flex items-center gap-2 font-medium text-slate-700">
+                              <div className={`text-slate-400 transition-transform duration-200 ${isExpanded ? "rotate-90 text-rose-600" : ""}`}>
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </div>
+                              <div className="h-2 w-2 rounded-full bg-rose-500 shrink-0" />
+                              <span className="font-semibold text-slate-800">{item.category}</span>
+                              {itemCount > 0 && (
+                                <span className="text-[10px] text-slate-500 font-normal bg-slate-200/70 px-1.5 py-0.5 rounded-full">
+                                  {itemCount} {itemCount === 1 ? "entry" : "entries"}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="text-[10px] text-slate-400 font-semibold">{pct}%</span>
+                              <span className="font-bold text-slate-900">{formatAmount(item.amount)}</span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-3">
-                            <span className="text-[10px] text-slate-400 font-semibold">{pct}%</span>
-                            <span className="font-bold text-slate-900">{formatAmount(item.amount)}</span>
-                          </div>
+
+                          {/* Itemized Line Items (Visible when expanded) */}
+                          {isExpanded && (
+                            <div className="border-t border-slate-100 bg-slate-50/60 p-2.5 space-y-1.5">
+                              {item.items && item.items.length > 0 ? (
+                                item.items.map((tx) => (
+                                  <div
+                                    key={tx.id}
+                                    className="flex items-center justify-between text-xs py-1.5 px-2.5 rounded-md bg-white border border-slate-200/70 hover:border-slate-300 transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0 pr-2">
+                                      <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                                        {formatItemDate(tx.date)}
+                                      </span>
+                                      <span className="font-medium text-slate-800 truncate text-[11px]" title={tx.detail}>
+                                        {tx.detail}
+                                      </span>
+                                      {tx.paymentMethod && (
+                                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-semibold whitespace-nowrap shrink-0">
+                                          {tx.paymentMethod}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <span className="font-bold text-slate-900 text-xs">
+                                        {formatAmount(tx.amount)}
+                                      </span>
+                                      {tx.createdByName && (
+                                        <span className="block text-[9px] text-slate-400 truncate max-w-[110px]" title={`Logged by ${tx.createdByName}`}>
+                                          by {tx.createdByName}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <p className="text-[11px] text-slate-400 italic py-1 px-2">No individual transactions recorded</p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )
                     })}

@@ -1,5 +1,6 @@
 import "server-only"
 import { sql } from "@/lib/db"
+import { parseManualEntryDetailFromDescription } from "@/lib/manual-entry-categories"
 
 function isEcomAllowedDevice(deviceId: number): boolean {
   const allowed = process.env.ECOMMERCE_DEVICE_IDS
@@ -14,9 +15,22 @@ function getExclusiveEndDate(dateTo: string): string {
   return d.toISOString().split("T")[0]
 }
 
+export interface ExpenseTransactionItem {
+  id: number
+  date: string
+  amount: number
+  category: string
+  detail: string
+  paymentMethod: string
+  notes?: string
+  createdByName?: string
+}
+
 export interface ExpenseCategoryBreakdown {
   category: string
   amount: number
+  count?: number
+  items?: ExpenseTransactionItem[]
 }
 
 export interface ShippingSummary {
@@ -140,22 +154,32 @@ export async function getAuthoritativeProfitSummary(
       )
   `
 
-  // 4. Expense Category Breakdown
+  // 4. Expense Category Breakdown with Line-Item Transactions
   const expRows = await sql`
     SELECT 
-      transaction_type,
-      description,
-      debit_amount
-    FROM financial_transactions
-    WHERE (${dateFrom}::timestamp IS NULL OR transaction_date >= ${dateFrom}::timestamp)
-      AND (${endExclusive}::timestamp IS NULL OR transaction_date < ${endExclusive}::timestamp)
-      AND (${deviceId === 0} OR device_id = ${deviceId} OR device_id = 0)
+      ft.id,
+      ft.transaction_date,
+      ft.transaction_type,
+      ft.description,
+      ft.category_name,
+      ft.payment_method,
+      ft.notes,
+      ft.debit_amount,
+      ft.created_by,
+      COALESCE(s.name, a.name, '') as created_by_name
+    FROM financial_transactions ft
+    LEFT JOIN staff s ON ft.created_by = s.id
+    LEFT JOIN admins a ON ft.created_by = a.id
+    WHERE (${dateFrom}::timestamp IS NULL OR ft.transaction_date >= ${dateFrom}::timestamp)
+      AND (${endExclusive}::timestamp IS NULL OR ft.transaction_date < ${endExclusive}::timestamp)
+      AND (${deviceId === 0} OR ft.device_id = ${deviceId} OR ft.device_id = 0)
       AND (
-        (transaction_type = 'manual' AND debit_amount > 0)
+        (ft.transaction_type = 'manual' AND ft.debit_amount > 0)
       )
+    ORDER BY ft.transaction_date DESC, ft.id DESC
   `
 
-  const categoryMap: Record<string, number> = {}
+  const categoryMap: Record<string, { amount: number; items: ExpenseTransactionItem[] }> = {}
   
   expRows.forEach((r: any) => {
     const type = r.transaction_type
@@ -163,21 +187,55 @@ export async function getAuthoritativeProfitSummary(
     if (debit <= 0) return
 
     let category = "Other Expenses"
+    const desc = r.description || ""
     if (type === "manual") {
-      const desc = r.description || ""
       const catMatch = desc.match(/Manual Entry - ([^-]+)/)
       if (catMatch) {
         category = catMatch[1].trim()
+      } else if (r.category_name?.trim()) {
+        category = r.category_name.trim()
       } else {
         category = "Other Expenses"
       }
     }
 
-    categoryMap[category] = (categoryMap[category] || 0) + debit
+    if (!categoryMap[category]) {
+      categoryMap[category] = { amount: 0, items: [] }
+    }
+
+    categoryMap[category].amount += debit
+
+    let cleanDetail = parseManualEntryDetailFromDescription(desc)
+    if (!cleanDetail) {
+      cleanDetail = r.notes || desc || `${category} Expense`
+    }
+
+    let dateStr = ""
+    if (r.transaction_date) {
+      dateStr = r.transaction_date instanceof Date
+        ? r.transaction_date.toISOString()
+        : String(r.transaction_date)
+    }
+
+    categoryMap[category].items.push({
+      id: Number(r.id),
+      date: dateStr,
+      amount: debit,
+      category,
+      detail: cleanDetail,
+      paymentMethod: r.payment_method || "Cash",
+      notes: r.notes || undefined,
+      createdByName: r.created_by_name || undefined,
+    })
   })
 
   const expenseBreakdown: ExpenseCategoryBreakdown[] = Object.entries(categoryMap)
-    .map(([category, amount]) => ({ category, amount }))
+    .map(([category, val]) => ({
+      category,
+      amount: val.amount,
+      count: val.items.length,
+      items: val.items,
+    }))
     .sort((a, b) => b.amount - a.amount)
 
   // 5. Shipping & Courier Summary
@@ -194,7 +252,7 @@ export async function getAuthoritativeProfitSummary(
 
   const customerShippingCollected = Number(shippingRes[0]?.customer_shipping_collected || 0)
   const actualCourierCostDirect = Number(shippingRes[0]?.actual_courier_cost || 0)
-  const manualCourierCost = categoryMap["Courier & Delivery"] || 0
+  const manualCourierCost = categoryMap["Courier & Delivery"]?.amount || 0
   const actualCourierCost = Math.max(actualCourierCostDirect, manualCourierCost)
   const netShippingDifference = customerShippingCollected - actualCourierCost
 
