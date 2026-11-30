@@ -43,7 +43,8 @@ import {
   getSalaryPaymentHistory,
   paySalaryAdvanceDirectly,
   updateSalaryTransaction,
-  deleteSalaryTransaction
+  deleteSalaryTransaction,
+  getStaffAdvancesForMonth
 } from "@/app/actions/salary-actions"
 import {
   getStaffRequests,
@@ -93,6 +94,7 @@ export default function PayrollRequestsTab({
   const [isPaySalaryOpen, setIsPaySalaryOpen] = useState(false)
   const [selectedStaffForPay, setSelectedStaffForPay] = useState<any>(null)
   const [payForm, setPayForm] = useState<{
+    paymentMonth: string
     paymentDate: string
     baseSalary: number | string
     bonus: number | string
@@ -104,6 +106,7 @@ export default function PayrollRequestsTab({
     notes: string
     status: string
   }>({
+    paymentMonth: "",
     paymentDate: new Date().toISOString().split("T")[0],
     baseSalary: "",
     bonus: "",
@@ -120,12 +123,14 @@ export default function PayrollRequestsTab({
   // Transaction Details Edit & Delete Modal state
   const [selectedTransactionForEdit, setSelectedTransactionForEdit] = useState<any | null>(null)
   const [editTxForm, setEditTxForm] = useState<{
+    paymentMonth: string
     paymentDate: string
     amount: number | string
     paymentMethod: string
     notes: string
     referenceNumber: string
   }>({
+    paymentMonth: "",
     paymentDate: new Date().toISOString().split("T")[0],
     amount: "",
     paymentMethod: "Cash",
@@ -286,25 +291,45 @@ export default function PayrollRequestsTab({
   // Open Pay Modal for a staff member
   const handleOpenPayModal = (staff: any) => {
     setSelectedStaffForPay(staff)
+    const initialMonth = staff.paymentDetails?.payment_month || (filterMode === "custom" && startDate ? startDate.slice(0, 7) : selectedMonth)
     setPayForm({
-      paymentDate: new Date().toISOString().split("T")[0],
+      paymentMonth: initialMonth,
+      paymentDate: staff.paymentDetails?.payment_date ? (staff.paymentDetails.payment_date instanceof Date ? staff.paymentDetails.payment_date.toISOString().split("T")[0] : String(staff.paymentDetails.payment_date).split("T")[0]) : new Date().toISOString().split("T")[0],
       baseSalary: Number(staff.baseSalary || 0) > 0 ? staff.baseSalary : "",
-      bonus: "",
-      advanceDeduction: Number(staff.advanceTaken || 0) > 0 ? staff.advanceTaken : "",
-      staffPurchaseDeduction: "",
-      otherDeductions: "",
-      paymentMethod: "Bank Transfer",
-      referenceNumber: "",
-      notes: "",
-      status: "Approved"
+      bonus: staff.paymentDetails?.bonus && Number(staff.paymentDetails.bonus) > 0 ? staff.paymentDetails.bonus : "",
+      advanceDeduction: Number(staff.advanceTaken || 0) > 0 ? staff.advanceTaken : (staff.paymentDetails?.advance_deduction && Number(staff.paymentDetails.advance_deduction) > 0 ? staff.paymentDetails.advance_deduction : ""),
+      staffPurchaseDeduction: staff.paymentDetails?.staff_purchase_deduction && Number(staff.paymentDetails.staff_purchase_deduction) > 0 ? staff.paymentDetails.staff_purchase_deduction : "",
+      otherDeductions: staff.paymentDetails?.other_deductions && Number(staff.paymentDetails.other_deductions) > 0 ? staff.paymentDetails.other_deductions : "",
+      paymentMethod: staff.paymentDetails?.payment_method || "Bank Transfer",
+      referenceNumber: staff.paymentDetails?.reference_number || "",
+      notes: staff.paymentDetails?.notes || "",
+      status: staff.paymentDetails?.status || "Approved"
     })
     setIsPaySalaryOpen(true)
+  }
+
+  // Handle Salary Month Change in Pay Salary Modal
+  const handleSalaryMonthChange = async (newMonth: string) => {
+    setPayForm(prev => ({ ...prev, paymentMonth: newMonth }))
+    if (!selectedStaffForPay || !deviceId || !newMonth) return
+    try {
+      const res = await getStaffAdvancesForMonth(deviceId, selectedStaffForPay.staffId, newMonth)
+      if (res.success) {
+        setPayForm(prev => ({
+          ...prev,
+          advanceDeduction: res.totalAdvance > 0 ? res.totalAdvance : ""
+        }))
+      }
+    } catch (err) {
+      console.error("Failed to load advances for month:", err)
+    }
   }
 
   // Open Transaction Details Edit & Delete Modal
   const handleOpenEditTransaction = (tx: any) => {
     setSelectedTransactionForEdit(tx)
     setEditTxForm({
+      paymentMonth: tx.payment_month || (tx.payment_date ? tx.payment_date.slice(0, 7) : ""),
       paymentDate: tx.payment_date || new Date().toISOString().split("T")[0],
       amount: Number(tx.net_salary ?? tx.amount ?? 0) > 0 ? Number(tx.net_salary ?? tx.amount ?? 0) : "",
       paymentMethod: tx.payment_method || "Cash",
@@ -328,6 +353,7 @@ export default function PayrollRequestsTab({
         id: selectedTransactionForEdit.id,
         deviceId,
         paymentDate: editTxForm.paymentDate,
+        paymentMonth: editTxForm.paymentMonth || undefined,
         amount: amt,
         paymentMethod: editTxForm.paymentMethod,
         notes: editTxForm.notes,
@@ -462,7 +488,7 @@ export default function PayrollRequestsTab({
       const res = await createSalaryPayment({
         staffId: selectedStaffForPay.staffId,
         deviceId,
-        paymentMonth: filterMode === "custom" && startDate ? startDate.slice(0, 7) : selectedMonth,
+        paymentMonth: payForm.paymentMonth || (filterMode === "custom" && startDate ? startDate.slice(0, 7) : selectedMonth),
         paymentDate: payForm.paymentDate,
         baseSalary: Number(payForm.baseSalary),
         bonus: Number(payForm.bonus),
@@ -1094,15 +1120,20 @@ export default function PayrollRequestsTab({
               Pay Salary - {selectedStaffForPay?.name}
             </DialogTitle>
             <DialogDescription>
-              Process salary payment for {selectedMonth}. An expense entry under 'Salary & Wages' will be logged.
+              Process salary payment for {payForm.paymentMonth || selectedMonth}. An expense entry under &apos;Salary &amp; Wages&apos; will be logged.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label className="text-xs font-semibold">Payment Month</Label>
-                <Input value={selectedMonth} readOnly className="bg-slate-50 text-xs" />
+                <Label className="text-xs font-semibold">Salary Month *</Label>
+                <Input
+                  type="month"
+                  value={payForm.paymentMonth}
+                  onChange={(e) => handleSalaryMonthChange(e.target.value)}
+                  className="text-xs"
+                />
               </div>
               <div>
                 <Label className="text-xs font-semibold">Payment Date *</Label>
@@ -1736,6 +1767,21 @@ export default function PayrollRequestsTab({
             </div>
 
             {/* Editable Form Inputs */}
+            {!selectedTransactionForEdit?.id?.toString().startsWith("req_") && (
+              <div>
+                <Label className="text-xs font-semibold">Salary Month *</Label>
+                <Input
+                  type="month"
+                  value={editTxForm.paymentMonth}
+                  onChange={(e) => setEditTxForm({ ...editTxForm, paymentMonth: e.target.value })}
+                  className="text-xs mt-1"
+                />
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Month for which this salary was earned (used for monthly P&amp;L expense attribution).
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs font-semibold">Payment Date *</Label>

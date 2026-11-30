@@ -67,6 +67,22 @@ export async function ensureSalaryTables() {
       ADD COLUMN IF NOT EXISTS payment_date DATE
     `
 
+    // Ensure expense_period column exists in financial_transactions for accrual expense attribution
+    await sql`
+      ALTER TABLE financial_transactions 
+      ADD COLUMN IF NOT EXISTS expense_period VARCHAR(20)
+    `
+
+    // Backfill expense_period for existing salary payments in financial_transactions
+    await sql`
+      UPDATE financial_transactions ft
+      SET expense_period = sp.payment_month
+      FROM salary_payments sp
+      WHERE ft.reference_type = 'salary_payment'
+        AND ft.reference_id = sp.id
+        AND (ft.expense_period IS NULL OR ft.expense_period = '')
+    `
+
     // Backfill any prior direct advances so they are flagged as direct
     await sql`
       UPDATE staff_requests
@@ -93,6 +109,38 @@ export async function ensureSalaryTables() {
     `
   } catch (error) {
     console.error("Error initializing salary and request tables:", error)
+  }
+}
+
+// Fetch advances for a specific staff member in a specific month
+export async function getStaffAdvancesForMonth(deviceId: number, staffId: number, month: string) {
+  noStore()
+  await ensureSalaryTables()
+  try {
+    const targetMonth = month || new Date().toISOString().slice(0, 7) // 'YYYY-MM'
+    const parts = targetMonth.split("-").map(Number)
+    const year = parts[0] || new Date().getFullYear()
+    const m = parts[1] || (new Date().getMonth() + 1)
+    const sDate = new Date(Date.UTC(year, m - 1, 1))
+    const eDate = new Date(Date.UTC(year, m, 0))
+    const startDate = sDate.toISOString().slice(0, 10)
+    const endDate = eDate.toISOString().slice(0, 10)
+
+    const advances = await sql`
+      SELECT COALESCE(SUM(amount), 0) as total_advance
+      FROM staff_requests
+      WHERE device_id = ${deviceId}
+        AND staff_id = ${staffId}
+        AND request_type = 'salary_advance'
+        AND status IN ('Approved', 'Paid')
+        AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${startDate}::date AND ${endDate}::date
+    `
+
+    const totalAdvance = Number(advances[0]?.total_advance || 0)
+    return { success: true, totalAdvance, month: targetMonth }
+  } catch (err: any) {
+    console.error("getStaffAdvancesForMonth error:", err)
+    return { success: false, totalAdvance: 0, message: err.message || "Failed to fetch month advances" }
   }
 }
 
@@ -133,17 +181,26 @@ export async function getStaffPayrollSummary(
       ORDER BY name ASC
     `
 
-    // Fetch existing salary payments for this period or month
-    const existingPayments = await sql`
-      SELECT sp.*, s.name as staff_name
-      FROM salary_payments sp
-      JOIN staff s ON sp.staff_id = s.id
-      WHERE sp.device_id = ${deviceId} 
-        AND (
-          sp.payment_month = ${targetMonth}
-          OR (sp.payment_date IS NOT NULL AND sp.payment_date::date BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date)
-        )
-    `
+    // Fetch existing salary payments: if month mode, filter strictly by payment_month so payments disbursed on a later date for a prior month do not bleed in
+    const isCustomDateRange = Boolean(startDate && endDate)
+    const existingPayments = isCustomDateRange
+      ? await sql`
+          SELECT sp.*, s.name as staff_name
+          FROM salary_payments sp
+          JOIN staff s ON sp.staff_id = s.id
+          WHERE sp.device_id = ${deviceId} 
+            AND (
+              sp.payment_month = ${targetMonth}
+              OR (sp.payment_date IS NOT NULL AND sp.payment_date::date BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date)
+            )
+        `
+      : await sql`
+          SELECT sp.*, s.name as staff_name
+          FROM salary_payments sp
+          JOIN staff s ON sp.staff_id = s.id
+          WHERE sp.device_id = ${deviceId} 
+            AND sp.payment_month = ${targetMonth}
+        `
 
     // Fetch pending/approved advances for each staff member within date range
     const advances = await sql`
@@ -152,7 +209,7 @@ export async function getStaffPayrollSummary(
       WHERE device_id = ${deviceId} 
         AND request_type = 'salary_advance' 
         AND status IN ('Approved', 'Paid')
-        AND COALESCE(start_date, approved_at::date, created_at::date) BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date
+        AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date
       GROUP BY staff_id
     `
 
@@ -442,22 +499,60 @@ export async function createSalaryPayment(data: {
       }
     }
 
-    // 4. Log financial transaction
+    // 4. Log or Update financial transaction (Upsert with guaranteed zero duplicates)
     if (status === "Approved" || status === "Paid") {
       const txName = `Salary Payout - ${staffName} (${data.paymentMonth})`
-      await sql`
-        INSERT INTO financial_transactions (
-          transaction_date, transaction_type, transaction_name, category_name,
-          reference_type, reference_id, amount, debit_amount, status, payment_method,
-          description, notes, device_id, company_id, created_by
-        )
-        VALUES (
-          ${data.paymentDate}, 'expense', ${txName}, 'Salary & Wages',
-          'salary_payment', ${paymentId}, ${calculatedNetSalary}, ${calculatedNetSalary}, 'Completed', ${data.paymentMethod},
-          ${`Base: ${data.baseSalary}, Bonus: ${data.bonus}, Advance Deduction: ${data.advanceDeduction}, Staff Purchase Deduction: ${staffPurchaseDed}, Other Deductions: ${data.otherDeductions}`},
-          ${data.notes || null}, ${data.deviceId}, ${companyId}, ${data.staffId}
-        )
+      const desc = `Base: ${data.baseSalary}, Bonus: ${data.bonus}, Advance Deduction: ${data.advanceDeduction}, Staff Purchase Deduction: ${staffPurchaseDed}, Other Deductions: ${data.otherDeductions}`
+
+      const existingLedger = await sql`
+        SELECT id FROM financial_transactions
+        WHERE reference_type = 'salary_payment' AND reference_id = ${paymentId}
+        ORDER BY id ASC
       `
+
+      if (existingLedger.length > 0) {
+        // Update the primary ledger row in place
+        const primaryLedgerId = existingLedger[0].id
+        await sql`
+          UPDATE financial_transactions
+          SET 
+            transaction_date = ${data.paymentDate}::timestamp,
+            transaction_name = ${txName},
+            category_name = 'Salary & Wages',
+            amount = ${calculatedNetSalary},
+            debit_amount = ${calculatedNetSalary},
+            status = 'Completed',
+            payment_method = ${data.paymentMethod},
+            description = ${desc},
+            notes = ${data.notes || null},
+            expense_period = ${data.paymentMonth},
+            updated_at = NOW()
+          WHERE id = ${primaryLedgerId}
+        `
+
+        // Delete any duplicate ledger rows from earlier if multiple existed
+        if (existingLedger.length > 1) {
+          const duplicateIds = existingLedger.slice(1).map((r: any) => r.id)
+          await sql`
+            DELETE FROM financial_transactions
+            WHERE id = ANY(${duplicateIds})
+          `
+        }
+      } else {
+        // Missing entry (or new payment): Insert new single entry
+        await sql`
+          INSERT INTO financial_transactions (
+            transaction_date, transaction_type, transaction_name, category_name,
+            reference_type, reference_id, amount, debit_amount, status, payment_method,
+            description, notes, device_id, company_id, created_by, expense_period
+          )
+          VALUES (
+            ${data.paymentDate}::timestamp, 'expense', ${txName}, 'Salary & Wages',
+            'salary_payment', ${paymentId}, ${calculatedNetSalary}, ${calculatedNetSalary}, 'Completed', ${data.paymentMethod},
+            ${desc}, ${data.notes || null}, ${data.deviceId}, ${companyId}, ${data.staffId}, ${data.paymentMonth}
+          )
+        `
+      }
     }
 
     revalidatePath("/dashboard")
@@ -745,6 +840,7 @@ export interface UpdateSalaryTransactionData {
   id: string | number
   deviceId: number
   paymentDate: string
+  paymentMonth?: string
   amount: number
   paymentMethod: string
   notes?: string
@@ -771,6 +867,7 @@ export async function updateSalaryTransaction(data: UpdateSalaryTransactionData)
     const paymentDateStr = data.paymentDate
       ? String(data.paymentDate).slice(0, 10)
       : new Date().toISOString().slice(0, 10)
+    const paymentMonthStr = data.paymentMonth ? String(data.paymentMonth).slice(0, 7) : null
     const paymentMethod = data.paymentMethod || "Cash"
     const notes = data.notes || ""
     const refNum = data.referenceNumber || null
@@ -795,17 +892,48 @@ export async function updateSalaryTransaction(data: UpdateSalaryTransactionData)
           throw new Error("Advance request record not found")
         }
 
-        // Update financial_transactions entry linked to this salary advance
-        await tx`
-          UPDATE financial_transactions
-          SET amount = ${amt},
-              debit_amount = ${amt},
-              transaction_date = ${paymentDateStr}::date,
-              payment_method = ${paymentMethod},
-              notes = ${notes},
-              updated_at = NOW()
+        const existingLedger = await tx`
+          SELECT id FROM financial_transactions
           WHERE reference_type = 'salary_advance' AND reference_id = ${numericId}
+          ORDER BY id ASC
         `
+
+        if (existingLedger.length > 0) {
+          const primaryId = existingLedger[0].id
+          await tx`
+            UPDATE financial_transactions
+            SET amount = ${amt},
+                debit_amount = ${amt},
+                transaction_date = ${paymentDateStr}::timestamp,
+                payment_method = ${paymentMethod},
+                notes = ${notes},
+                updated_at = NOW()
+            WHERE id = ${primaryId}
+          `
+
+          if (existingLedger.length > 1) {
+            const dupeIds = existingLedger.slice(1).map((r: any) => r.id)
+            await tx`DELETE FROM financial_transactions WHERE id = ANY(${dupeIds})`
+          }
+        } else {
+          // Heal missing past advance entry in accounts
+          const reqRow = updated[0]
+          const staffInfo = await tx`SELECT name FROM staff WHERE id = ${reqRow.staff_id} LIMIT 1`
+          const staffName = staffInfo[0]?.name || "Staff Member"
+          const companyId = await getDeviceCompanyId(data.deviceId)
+          await tx`
+            INSERT INTO financial_transactions (
+              transaction_date, transaction_type, transaction_name, category_name,
+              reference_type, reference_id, amount, debit_amount, status, payment_method,
+              description, notes, device_id, company_id, created_by
+            )
+            VALUES (
+              ${paymentDateStr}::timestamp, 'expense', ${`Salary Advance Paid - ${staffName}`}, 'Salary & Wages',
+              'salary_advance', ${numericId}, ${amt}, ${amt}, 'Completed', ${paymentMethod},
+              ${notes || `Salary advance paid on ${paymentDateStr}`}, ${notes}, ${data.deviceId}, ${companyId}, ${reqRow.staff_id}
+            )
+          `
+        }
       })
     } else {
       // Regular salary payment in salary_payments
@@ -814,6 +942,7 @@ export async function updateSalaryTransaction(data: UpdateSalaryTransactionData)
           UPDATE salary_payments
           SET net_salary = ${amt},
               payment_date = ${paymentDateStr}::date,
+              payment_month = COALESCE(${paymentMonthStr}, payment_month),
               payment_method = ${paymentMethod},
               reference_number = ${refNum},
               notes = ${notes},
@@ -826,17 +955,53 @@ export async function updateSalaryTransaction(data: UpdateSalaryTransactionData)
           throw new Error("Salary payment record not found")
         }
 
-        // Update financial_transactions entry linked to this salary payment
-        await tx`
-          UPDATE financial_transactions
-          SET amount = ${amt},
-              debit_amount = ${amt},
-              transaction_date = ${paymentDateStr}::date,
-              payment_method = ${paymentMethod},
-              notes = ${notes},
-              updated_at = NOW()
+        const pmtRow = updated[0]
+        const effectiveMonth = paymentMonthStr || pmtRow.payment_month
+        const staffInfo = await tx`SELECT name FROM staff WHERE id = ${pmtRow.staff_id} LIMIT 1`
+        const staffName = staffInfo[0]?.name || "Staff Member"
+        const txName = `Salary Payout - ${staffName} (${effectiveMonth})`
+
+        const existingLedger = await tx`
+          SELECT id FROM financial_transactions
           WHERE reference_type = 'salary_payment' AND reference_id = ${numericId}
+          ORDER BY id ASC
         `
+
+        if (existingLedger.length > 0) {
+          const primaryId = existingLedger[0].id
+          await tx`
+            UPDATE financial_transactions
+            SET amount = ${amt},
+                debit_amount = ${amt},
+                transaction_date = ${paymentDateStr}::timestamp,
+                transaction_name = ${txName},
+                payment_method = ${paymentMethod},
+                notes = ${notes},
+                expense_period = ${effectiveMonth},
+                updated_at = NOW()
+            WHERE id = ${primaryId}
+          `
+
+          if (existingLedger.length > 1) {
+            const dupeIds = existingLedger.slice(1).map((r: any) => r.id)
+            await tx`DELETE FROM financial_transactions WHERE id = ANY(${dupeIds})`
+          }
+        } else {
+          // Heal missing past salary payment entry in accounts
+          const companyId = await getDeviceCompanyId(data.deviceId)
+          await tx`
+            INSERT INTO financial_transactions (
+              transaction_date, transaction_type, transaction_name, category_name,
+              reference_type, reference_id, amount, debit_amount, status, payment_method,
+              description, notes, device_id, company_id, created_by, expense_period
+            )
+            VALUES (
+              ${paymentDateStr}::timestamp, 'expense', ${txName}, 'Salary & Wages',
+              'salary_payment', ${numericId}, ${amt}, ${amt}, 'Completed', ${paymentMethod},
+              ${notes || `Salary payment for ${effectiveMonth}`}, ${notes}, ${data.deviceId}, ${companyId}, ${pmtRow.staff_id}, ${effectiveMonth}
+            )
+          `
+        }
       })
     }
 
