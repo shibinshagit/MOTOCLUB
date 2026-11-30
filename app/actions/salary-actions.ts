@@ -63,7 +63,8 @@ export async function ensureSalaryTables() {
     await sql`
       ALTER TABLE staff_requests 
       ADD COLUMN IF NOT EXISTS is_direct BOOLEAN DEFAULT FALSE,
-      ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'Cash'
+      ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'Cash',
+      ADD COLUMN IF NOT EXISTS payment_date DATE
     `
 
     // Backfill any prior direct advances so they are flagged as direct
@@ -539,7 +540,8 @@ export async function getSalaryPaymentHistory(deviceId: number, staffId?: number
       `
       advancePaidRequests = await sql`
         SELECT sr.id, sr.staff_id, sr.device_id, sr.amount, sr.status, sr.request_type,
-               sr.reason as remarks, sr.created_at, sr.approved_at, COALESCE(sr.approved_at, sr.created_at) as payment_date,
+               sr.reason as remarks, sr.created_at, sr.approved_at,
+               COALESCE(sr.payment_date, sr.approved_at::date, sr.created_at::date) as payment_date,
                sr.is_direct, COALESCE(sr.payment_method, 'Cash') as payment_method,
                s.name as staff_name, s.position
         FROM staff_requests sr
@@ -559,7 +561,8 @@ export async function getSalaryPaymentHistory(deviceId: number, staffId?: number
       `
       advancePaidRequests = await sql`
         SELECT sr.id, sr.staff_id, sr.device_id, sr.amount, sr.status, sr.request_type,
-               sr.reason as remarks, sr.created_at, sr.approved_at, COALESCE(sr.approved_at, sr.created_at) as payment_date,
+               sr.reason as remarks, sr.created_at, sr.approved_at,
+               COALESCE(sr.payment_date, sr.approved_at::date, sr.created_at::date) as payment_date,
                sr.is_direct, COALESCE(sr.payment_method, 'Cash') as payment_method,
                s.name as staff_name, s.position
         FROM staff_requests sr
@@ -575,6 +578,8 @@ export async function getSalaryPaymentHistory(deviceId: number, staffId?: number
       const netPaid = Number(pmt.net_salary ?? pmt.amount ?? 0)
       return {
         ...pmt,
+        raw_id: pmt.id,
+        source_type: "salary_payment",
         amount: netPaid,
         paid_amount: netPaid,
         net_salary: netPaid,
@@ -593,6 +598,8 @@ export async function getSalaryPaymentHistory(deviceId: number, staffId?: number
 
       return {
         id: `req_${req.id}`,
+        raw_id: req.id,
+        source_type: "salary_advance",
         staff_id: req.staff_id,
         device_id: req.device_id,
         staff_name: req.staff_name,
@@ -695,12 +702,12 @@ export async function paySalaryAdvanceDirectly(data: {
       INSERT INTO staff_requests (
         staff_id, device_id, company_id, request_type, amount,
         reason, status, admin_remarks, approved_by, approved_at,
-        created_at, updated_at, is_direct, payment_method
+        created_at, updated_at, is_direct, payment_method, payment_date
       )
       VALUES (
         ${data.staffId}, ${data.deviceId}, ${companyId}, 'salary_advance', ${amount},
         ${notes}, 'Paid', ${notes}, ${approvedBy}, NOW(),
-        NOW(), NOW(), true, ${paymentMethod}
+        NOW(), NOW(), true, ${paymentMethod}, ${paymentDateStr}::date
       )
       RETURNING id
     `
@@ -733,4 +740,176 @@ export async function paySalaryAdvanceDirectly(data: {
     return { success: false, message: error.message || "Failed to process salary advance" }
   }
 }
+
+export interface UpdateSalaryTransactionData {
+  id: string | number
+  deviceId: number
+  paymentDate: string
+  amount: number
+  paymentMethod: string
+  notes?: string
+  referenceNumber?: string
+}
+
+// Update payment transaction (salary payment or salary advance) and synchronize with financial_transactions (accounts)
+export async function updateSalaryTransaction(data: UpdateSalaryTransactionData) {
+  await ensureSalaryTables()
+  try {
+    const rawIdStr = String(data.id)
+    const isRequest = rawIdStr.startsWith("req_")
+    const numericId = parseInt(rawIdStr.replace("req_", ""), 10)
+
+    if (isNaN(numericId) || numericId <= 0) {
+      return { success: false, message: "Invalid transaction identifier" }
+    }
+
+    const amt = Number(data.amount)
+    if (isNaN(amt) || amt <= 0) {
+      return { success: false, message: "Amount must be a positive number" }
+    }
+
+    const paymentDateStr = data.paymentDate
+      ? String(data.paymentDate).slice(0, 10)
+      : new Date().toISOString().slice(0, 10)
+    const paymentMethod = data.paymentMethod || "Cash"
+    const notes = data.notes || ""
+    const refNum = data.referenceNumber || null
+
+    if (isRequest) {
+      // Advance or credit request in staff_requests
+      await sql.begin(async (tx: any) => {
+        const updated = await tx`
+          UPDATE staff_requests
+          SET amount = ${amt},
+              payment_date = ${paymentDateStr}::date,
+              approved_at = ${paymentDateStr}::timestamp,
+              payment_method = ${paymentMethod},
+              reason = ${notes},
+              admin_remarks = ${notes},
+              updated_at = NOW()
+          WHERE id = ${numericId}
+          RETURNING *
+        `
+
+        if (updated.length === 0) {
+          throw new Error("Advance request record not found")
+        }
+
+        // Update financial_transactions entry linked to this salary advance
+        await tx`
+          UPDATE financial_transactions
+          SET amount = ${amt},
+              debit_amount = ${amt},
+              transaction_date = ${paymentDateStr}::date,
+              payment_method = ${paymentMethod},
+              notes = ${notes},
+              updated_at = NOW()
+          WHERE reference_type = 'salary_advance' AND reference_id = ${numericId}
+        `
+      })
+    } else {
+      // Regular salary payment in salary_payments
+      await sql.begin(async (tx: any) => {
+        const updated = await tx`
+          UPDATE salary_payments
+          SET net_salary = ${amt},
+              payment_date = ${paymentDateStr}::date,
+              payment_method = ${paymentMethod},
+              reference_number = ${refNum},
+              notes = ${notes},
+              updated_at = NOW()
+          WHERE id = ${numericId}
+          RETURNING *
+        `
+
+        if (updated.length === 0) {
+          throw new Error("Salary payment record not found")
+        }
+
+        // Update financial_transactions entry linked to this salary payment
+        await tx`
+          UPDATE financial_transactions
+          SET amount = ${amt},
+              debit_amount = ${amt},
+              transaction_date = ${paymentDateStr}::date,
+              payment_method = ${paymentMethod},
+              notes = ${notes},
+              updated_at = NOW()
+          WHERE reference_type = 'salary_payment' AND reference_id = ${numericId}
+        `
+      })
+    }
+
+    revalidatePath("/dashboard")
+    revalidatePath("/staff/dashboard")
+    return { success: true, message: "Transaction updated and synchronized with accounts successfully" }
+  } catch (error: any) {
+    console.error("updateSalaryTransaction error:", error)
+    return { success: false, message: error.message || "Failed to update transaction" }
+  }
+}
+
+// Delete payment transaction (salary payment or salary advance) and remove from financial_transactions (accounts)
+export async function deleteSalaryTransaction(transactionId: string | number, deviceId: number) {
+  await ensureSalaryTables()
+  try {
+    const rawIdStr = String(transactionId)
+    const isRequest = rawIdStr.startsWith("req_")
+    const numericId = parseInt(rawIdStr.replace("req_", ""), 10)
+
+    if (isNaN(numericId) || numericId <= 0) {
+      return { success: false, message: "Invalid transaction identifier" }
+    }
+
+    if (isRequest) {
+      // Delete staff_requests AND linked financial_transactions
+      await sql.begin(async (tx: any) => {
+        // 1. Delete linked financial transaction if exists
+        await tx`
+          DELETE FROM financial_transactions
+          WHERE reference_type = 'salary_advance' AND reference_id = ${numericId}
+        `
+
+        // 2. Delete staff_requests record
+        const deleted = await tx`
+          DELETE FROM staff_requests
+          WHERE id = ${numericId}
+          RETURNING id
+        `
+
+        if (deleted.length === 0) {
+          throw new Error("Advance request record not found or already deleted")
+        }
+      })
+    } else {
+      // Delete salary_payments AND linked financial_transactions
+      await sql.begin(async (tx: any) => {
+        // 1. Delete linked financial transaction if exists
+        await tx`
+          DELETE FROM financial_transactions
+          WHERE reference_type = 'salary_payment' AND reference_id = ${numericId}
+        `
+
+        // 2. Delete salary_payments record
+        const deleted = await tx`
+          DELETE FROM salary_payments
+          WHERE id = ${numericId}
+          RETURNING id
+        `
+
+        if (deleted.length === 0) {
+          throw new Error("Salary payment record not found or already deleted")
+        }
+      })
+    }
+
+    revalidatePath("/dashboard")
+    revalidatePath("/staff/dashboard")
+    return { success: true, message: "Transaction deleted and removed from accounts successfully" }
+  } catch (error: any) {
+    console.error("deleteSalaryTransaction error:", error)
+    return { success: false, message: error.message || "Failed to delete transaction" }
+  }
+}
+
 

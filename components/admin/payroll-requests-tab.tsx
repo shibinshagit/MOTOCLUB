@@ -30,7 +30,8 @@ import {
   TrendingUp,
   Briefcase,
   Trash2,
-  Phone
+  Phone,
+  Pencil
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { useConfirm } from "@/hooks/use-confirm"
@@ -40,7 +41,9 @@ import {
   createSalaryPayment,
   updateSalaryPaymentStatus,
   getSalaryPaymentHistory,
-  paySalaryAdvanceDirectly
+  paySalaryAdvanceDirectly,
+  updateSalaryTransaction,
+  deleteSalaryTransaction
 } from "@/app/actions/salary-actions"
 import {
   getStaffRequests,
@@ -89,19 +92,48 @@ export default function PayrollRequestsTab({
   // Salary Payment Modal state
   const [isPaySalaryOpen, setIsPaySalaryOpen] = useState(false)
   const [selectedStaffForPay, setSelectedStaffForPay] = useState<any>(null)
-  const [payForm, setPayForm] = useState({
+  const [payForm, setPayForm] = useState<{
+    paymentDate: string
+    baseSalary: number | string
+    bonus: number | string
+    advanceDeduction: number | string
+    staffPurchaseDeduction: number | string
+    otherDeductions: number | string
+    paymentMethod: string
+    referenceNumber: string
+    notes: string
+    status: string
+  }>({
     paymentDate: new Date().toISOString().split("T")[0],
-    baseSalary: 0,
-    bonus: 0,
-    advanceDeduction: 0,
-    staffPurchaseDeduction: 0,
-    otherDeductions: 0,
+    baseSalary: "",
+    bonus: "",
+    advanceDeduction: "",
+    staffPurchaseDeduction: "",
+    otherDeductions: "",
     paymentMethod: "Bank Transfer",
     referenceNumber: "",
     notes: "",
     status: "Approved"
   })
   const [isSubmittingPay, setIsSubmittingPay] = useState(false)
+
+  // Transaction Details Edit & Delete Modal state
+  const [selectedTransactionForEdit, setSelectedTransactionForEdit] = useState<any | null>(null)
+  const [editTxForm, setEditTxForm] = useState<{
+    paymentDate: string
+    amount: number | string
+    paymentMethod: string
+    notes: string
+    referenceNumber: string
+  }>({
+    paymentDate: new Date().toISOString().split("T")[0],
+    amount: "",
+    paymentMethod: "Cash",
+    notes: "",
+    referenceNumber: ""
+  })
+  const [isSubmittingEditTx, setIsSubmittingEditTx] = useState(false)
+  const [isDeletingTx, setIsDeletingTx] = useState(false)
 
   // Direct Pay Advance Modal state
   const [isPayAdvanceOpen, setIsPayAdvanceOpen] = useState(false)
@@ -256,17 +288,109 @@ export default function PayrollRequestsTab({
     setSelectedStaffForPay(staff)
     setPayForm({
       paymentDate: new Date().toISOString().split("T")[0],
-      baseSalary: staff.baseSalary || 0,
-      bonus: 0,
-      advanceDeduction: staff.advanceTaken || 0,
-      staffPurchaseDeduction: 0,
-      otherDeductions: 0,
+      baseSalary: Number(staff.baseSalary || 0) > 0 ? staff.baseSalary : "",
+      bonus: "",
+      advanceDeduction: Number(staff.advanceTaken || 0) > 0 ? staff.advanceTaken : "",
+      staffPurchaseDeduction: "",
+      otherDeductions: "",
       paymentMethod: "Bank Transfer",
       referenceNumber: "",
       notes: "",
       status: "Approved"
     })
     setIsPaySalaryOpen(true)
+  }
+
+  // Open Transaction Details Edit & Delete Modal
+  const handleOpenEditTransaction = (tx: any) => {
+    setSelectedTransactionForEdit(tx)
+    setEditTxForm({
+      paymentDate: tx.payment_date || new Date().toISOString().split("T")[0],
+      amount: Number(tx.net_salary ?? tx.amount ?? 0) > 0 ? Number(tx.net_salary ?? tx.amount ?? 0) : "",
+      paymentMethod: tx.payment_method || "Cash",
+      notes: tx.remarks || tx.notes || "",
+      referenceNumber: tx.reference_number || ""
+    })
+  }
+
+  // Save edited transaction
+  const handleSaveEditTransaction = async () => {
+    if (!selectedTransactionForEdit || !deviceId) return
+    const amt = Number(editTxForm.amount)
+    if (isNaN(amt) || amt <= 0) {
+      notifyError(toast, "Please enter a valid positive amount")
+      return
+    }
+
+    setIsSubmittingEditTx(true)
+    try {
+      const res = await updateSalaryTransaction({
+        id: selectedTransactionForEdit.id,
+        deviceId,
+        paymentDate: editTxForm.paymentDate,
+        amount: amt,
+        paymentMethod: editTxForm.paymentMethod,
+        notes: editTxForm.notes,
+        referenceNumber: editTxForm.referenceNumber
+      })
+
+      if (res.success) {
+        notifySuccess(toast, res.message || "Transaction updated successfully", "Success")
+        setSelectedTransactionForEdit(null)
+        fetchPayroll()
+        fetchHistory()
+        fetchRequests()
+        if (selectedStaffForDetails) {
+          fetchStaffHistory(selectedStaffForDetails.staffId)
+        }
+      } else {
+        notifyError(toast, res.message || "Failed to update transaction", "Error")
+      }
+    } catch (err: any) {
+      notifyError(toast, err.message || "Failed to update transaction", "Error")
+    } finally {
+      setIsSubmittingEditTx(false)
+    }
+  }
+
+  // Delete transaction with confirmation
+  const handleDeleteTransaction = async () => {
+    if (!selectedTransactionForEdit || !deviceId || isDeletingTx) return
+
+    const tx = selectedTransactionForEdit
+    const amtFormatted = formatCurr(Number(tx.net_salary ?? tx.amount ?? 0))
+    const staffName = tx.staff_name || "Staff Member"
+
+    const ok = await confirm({
+      title: "Delete Payment Transaction?",
+      description: `Are you sure you want to delete this ${tx.payment_type || "payment"} of ${amtFormatted} for ${staffName}? This will permanently remove the record from both Payroll history and the Accounts ledger. This cannot be undone.`,
+      confirmLabel: "Delete Permanently",
+      cancelLabel: "Cancel",
+      destructive: true,
+    })
+
+    if (!ok) return
+
+    setIsDeletingTx(true)
+    try {
+      const res = await deleteSalaryTransaction(tx.id, deviceId)
+      if (res.success) {
+        notifySuccess(toast, res.message || "Transaction deleted successfully", "Deleted")
+        setSelectedTransactionForEdit(null)
+        fetchPayroll()
+        fetchHistory()
+        fetchRequests()
+        if (selectedStaffForDetails) {
+          fetchStaffHistory(selectedStaffForDetails.staffId)
+        }
+      } else {
+        notifyError(toast, res.message || "Failed to delete transaction", "Error")
+      }
+    } catch (err: any) {
+      notifyError(toast, err.message || "Failed to delete transaction", "Error")
+    } finally {
+      setIsDeletingTx(false)
+    }
   }
 
   // Open Pay Advance Modal for a staff member
@@ -906,7 +1030,11 @@ export default function PayrollRequestsTab({
                   {history.map((pmt: any) => {
                     const isAdvance = pmt.payment_type?.includes("Advance") || pmt.id?.toString().startsWith("req_")
                     return (
-                      <tr key={pmt.id} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={pmt.id}
+                        onClick={() => handleOpenEditTransaction(pmt)}
+                        className="cursor-pointer hover:bg-slate-50 transition-colors group"
+                      >
                         <td className="p-3 text-xs text-slate-600">
                           {formatDateVal(pmt.payment_date)}
                         </td>
@@ -922,7 +1050,7 @@ export default function PayrollRequestsTab({
                           )}
                         </td>
                         <td className="p-3">
-                          <p className="font-semibold text-slate-900">{pmt.staff_name}</p>
+                          <p className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">{pmt.staff_name}</p>
                           {pmt.position && <p className="text-xs text-slate-500">{pmt.position}</p>}
                         </td>
                         <td className="p-3 text-xs font-medium text-slate-700">{pmt.payment_month || "-"}</td>
@@ -993,7 +1121,8 @@ export default function PayrollRequestsTab({
                 <Input
                   type="number"
                   value={payForm.baseSalary}
-                  onChange={(e) => setPayForm({ ...payForm, baseSalary: Number(e.target.value) })}
+                  onChange={(e) => setPayForm({ ...payForm, baseSalary: e.target.value })}
+                  placeholder="0"
                   className="text-xs font-semibold"
                 />
               </div>
@@ -1002,7 +1131,8 @@ export default function PayrollRequestsTab({
                 <Input
                   type="number"
                   value={payForm.bonus}
-                  onChange={(e) => setPayForm({ ...payForm, bonus: Number(e.target.value) })}
+                  onChange={(e) => setPayForm({ ...payForm, bonus: e.target.value })}
+                  placeholder="0"
                   className="text-xs text-emerald-700"
                 />
               </div>
@@ -1014,7 +1144,8 @@ export default function PayrollRequestsTab({
                 <Input
                   type="number"
                   value={payForm.advanceDeduction}
-                  onChange={(e) => setPayForm({ ...payForm, advanceDeduction: Number(e.target.value) })}
+                  onChange={(e) => setPayForm({ ...payForm, advanceDeduction: e.target.value })}
+                  placeholder="0"
                   className="text-xs text-amber-700 font-semibold"
                 />
               </div>
@@ -1024,7 +1155,7 @@ export default function PayrollRequestsTab({
                 </div>
                 <Input
                   type="number"
-                  value={payForm.staffPurchaseDeduction || ""}
+                  value={payForm.staffPurchaseDeduction}
                   onChange={(e) => {
                     const val = Number(e.target.value) || 0
                     const maxVal = Number(selectedStaffForPay?.staffPurchaseOutstanding || 0)
@@ -1032,7 +1163,7 @@ export default function PayrollRequestsTab({
                       notifyError(toast, `Maximum available staff purchase deduction is ${formatCurr(maxVal)}`)
                       setPayForm({ ...payForm, staffPurchaseDeduction: maxVal })
                     } else {
-                      setPayForm({ ...payForm, staffPurchaseDeduction: val })
+                      setPayForm({ ...payForm, staffPurchaseDeduction: e.target.value })
                     }
                   }}
                   placeholder={selectedStaffForPay?.staffPurchaseOutstanding ? `Max ${selectedStaffForPay.staffPurchaseOutstanding}` : "0"}
@@ -1049,7 +1180,8 @@ export default function PayrollRequestsTab({
                 <Input
                   type="number"
                   value={payForm.otherDeductions}
-                  onChange={(e) => setPayForm({ ...payForm, otherDeductions: Number(e.target.value) })}
+                  onChange={(e) => setPayForm({ ...payForm, otherDeductions: e.target.value })}
+                  placeholder="0"
                   className="text-xs text-red-700 font-semibold"
                 />
               </div>
@@ -1073,6 +1205,7 @@ export default function PayrollRequestsTab({
                   <SelectContent>
                     <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
                     <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
                     <SelectItem value="Cheque">Cheque</SelectItem>
                     <SelectItem value="Online Transfer">Online Transfer</SelectItem>
                   </SelectContent>
@@ -1178,6 +1311,7 @@ export default function PayrollRequestsTab({
                 <SelectContent>
                   <SelectItem value="Cash">Cash</SelectItem>
                   <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                  <SelectItem value="UPI">UPI</SelectItem>
                   <SelectItem value="Cheque">Cheque</SelectItem>
                   <SelectItem value="Online Transfer">Online Transfer</SelectItem>
                 </SelectContent>
@@ -1467,7 +1601,11 @@ export default function PayrollRequestsTab({
                             item.id?.toString().startsWith("req_")
                           const isCredit = item.payment_type?.includes("Credit")
                           return (
-                            <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                            <tr
+                              key={item.id}
+                              onClick={() => handleOpenEditTransaction({ ...item, staff_name: item.staff_name || selectedStaffForDetails?.name })}
+                              className="cursor-pointer hover:bg-slate-50 transition-colors group"
+                            >
                               <td className="p-2.5 font-medium text-slate-700 whitespace-nowrap">
                                 {formatDateVal(item.payment_date)}
                               </td>
@@ -1544,6 +1682,170 @@ export default function PayrollRequestsTab({
             >
               Close
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Transaction Details, Edit & Delete Modal */}
+      <Dialog
+        open={!!selectedTransactionForEdit}
+        onOpenChange={(open) => {
+          if (!open) setSelectedTransactionForEdit(null)
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900">
+              <Pencil className="h-4 w-4 text-blue-600" />
+              Transaction Details & Edit
+            </DialogTitle>
+            <DialogDescription>
+              View, edit, or delete this transaction. Changes will automatically synchronize with the Accounts ledger.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Summary Banner */}
+            <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1.5 border border-slate-200">
+              <div className="flex justify-between items-center">
+                <span className="font-semibold text-slate-600">Staff Member:</span>
+                <span className="font-bold text-slate-900">
+                  {selectedTransactionForEdit?.staff_name || selectedStaffForDetails?.name || "Staff"}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="font-semibold text-slate-600">Transaction Type:</span>
+                <span className="font-medium text-slate-900">
+                  {selectedTransactionForEdit?.payment_type || "Payment"}
+                </span>
+              </div>
+              {selectedTransactionForEdit?.payment_month && (
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold text-slate-600">Month / Period:</span>
+                  <span className="font-medium text-slate-800">
+                    {selectedTransactionForEdit.payment_month}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+                <span className="font-semibold text-slate-600">Current Ledger Status:</span>
+                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] px-1.5 py-0 h-4">
+                  {selectedTransactionForEdit?.status || "Paid"} & Logged in Accounts
+                </Badge>
+              </div>
+            </div>
+
+            {/* Editable Form Inputs */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold">Payment Date *</Label>
+                <Input
+                  type="date"
+                  value={editTxForm.paymentDate}
+                  onChange={(e) => setEditTxForm({ ...editTxForm, paymentDate: e.target.value })}
+                  className="text-xs mt-1"
+                />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold">Amount ({currency}) *</Label>
+                <Input
+                  type="number"
+                  placeholder="0"
+                  value={editTxForm.amount}
+                  onChange={(e) => setEditTxForm({ ...editTxForm, amount: e.target.value })}
+                  className="text-xs font-bold text-slate-900 mt-1"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold">Payment Method</Label>
+                <Select
+                  value={editTxForm.paymentMethod}
+                  onValueChange={(val) => setEditTxForm({ ...editTxForm, paymentMethod: val })}
+                >
+                  <SelectTrigger className="text-xs mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
+                    <SelectItem value="Online Transfer">Online Transfer</SelectItem>
+                    <SelectItem value="Cheque">Cheque</SelectItem>
+                    <SelectItem value="Card">Card</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs font-semibold">Ref / Trans # (Optional)</Label>
+                <Input
+                  placeholder="Optional reference #"
+                  value={editTxForm.referenceNumber}
+                  onChange={(e) => setEditTxForm({ ...editTxForm, referenceNumber: e.target.value })}
+                  className="text-xs mt-1"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Notes / Remarks</Label>
+              <Textarea
+                placeholder="Enter note or remarks for this transaction..."
+                value={editTxForm.notes}
+                onChange={(e) => setEditTxForm({ ...editTxForm, notes: e.target.value })}
+                className="text-xs h-20 mt-1"
+              />
+            </div>
+
+            <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2.5 text-[11px] text-amber-800 space-y-0.5">
+              <p className="font-semibold flex items-center gap-1">
+                <AlertCircle className="h-3 w-3 text-amber-600 inline" /> Accounts Synchronization
+              </p>
+              <p className="text-amber-700">
+                Updating amount or date automatically updates the linked expense in Accounts and recalculates totals and sorting.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2 pt-2 border-t">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={handleDeleteTransaction}
+              disabled={isDeletingTx || isSubmittingEditTx}
+              className="text-xs"
+            >
+              {isDeletingTx ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5 mr-1" />
+              )}
+              Delete Transaction
+            </Button>
+
+            <div className="flex items-center gap-2 justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedTransactionForEdit(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                onClick={handleSaveEditTransaction}
+                disabled={isSubmittingEditTx || isDeletingTx || !editTxForm.amount || Number(editTxForm.amount) <= 0}
+              >
+                {isSubmittingEditTx && <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />}
+                Save Changes
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
