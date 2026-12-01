@@ -684,18 +684,60 @@ export async function recordPurchaseTransaction(purchaseData: {
     }
 
     const totalAmount = rawTotalAmount
-    const receivedAmount = rawReceivedAmount
     const statusLower = (purchaseData.status || "").toLowerCase()
     const isPaid = statusLower === "paid" || statusLower === "completed" || (rawTotalAmount > 0 && rawReceivedAmount >= rawTotalAmount)
+
+    // Check if any portion of this purchase was already paid via supplier_payment (Pay Credit)
+    // to avoid double-recording it as a direct 'purchase' transaction when the purchase is edited.
+    let supplierPaymentCovered = 0
+    if (purchaseData.purchaseId) {
+      const spPattern = `%Purchase #${purchaseData.purchaseId}:%`
+      const spJsonPattern = `%"purchaseId":${purchaseData.purchaseId}%`
+      const spRows = await query`
+        SELECT notes, description
+        FROM financial_transactions
+        WHERE device_id = ${purchaseData.deviceId}
+          AND transaction_type = 'supplier_payment'
+          AND (description ILIKE ${spPattern} OR notes ILIKE ${spJsonPattern})
+      `
+      for (const row of spRows) {
+        let matchedInNotes = false
+        if (row.notes) {
+          try {
+            const parsed = JSON.parse(row.notes)
+            if (Array.isArray(parsed?.allocations)) {
+              for (const alloc of parsed.allocations) {
+                if (Number(alloc.purchaseId || alloc.purchase_id) === Number(purchaseData.purchaseId)) {
+                  supplierPaymentCovered += Number(alloc.allocatedAmount || alloc.amount || 0)
+                  matchedInNotes = true
+                }
+              }
+            }
+          } catch {
+            // Fallback to description regex below
+          }
+        }
+        if (!matchedInNotes && row.description) {
+          const regex = new RegExp(`Purchase #${purchaseData.purchaseId}:\\s*([0-9]+(?:\\.[0-9]+)?)`, "i")
+          const m = String(row.description).match(regex)
+          if (m) {
+            supplierPaymentCovered += Number(m[1]) || 0
+          }
+        }
+      }
+    }
+
+    const directReceivedAmount = Math.max(0, rawReceivedAmount - supplierPaymentCovered)
+    const receivedAmount = directReceivedAmount
 
     const activePayments = Array.isArray(purchaseData.payments)
       ? purchaseData.payments.filter((p) => Number(p.amount) > 0)
       : []
 
-    // If 0 paid amount (credit purchase, no money out), do NOT insert into financial_transactions
-    if (rawReceivedAmount <= 0 && activePayments.length === 0) {
-      console.log(`Purchase #${purchaseData.purchaseId} recorded with 0 paid amount: skipped financial_transactions entry (tracked under Payables)`)
-      return { success: true, transactionId: null, message: "No cash paid, skipped transaction entry" }
+    // If 0 direct paid amount (credit purchase or already paid via supplier_payment), do NOT insert a 'purchase' row
+    if (directReceivedAmount <= 0 && activePayments.length === 0 && !(isPaid && courierCharge > 0)) {
+      console.log(`Purchase #${purchaseData.purchaseId} recorded with 0 direct paid amount (supplierPaymentCovered=${supplierPaymentCovered}): skipped financial_transactions purchase entry`)
+      return { success: true, transactionId: null, message: "No direct cash paid, skipped transaction entry" }
     }
 
     const companyId = await getDeviceCompanyId(purchaseData.deviceId)
@@ -719,7 +761,7 @@ export async function recordPurchaseTransaction(purchaseData: {
 
     // If payment is fully completed and courier charge > 0, separate courier charge into its own row
     if (isPaid && courierCharge > 0) {
-      const productPaid = productBillAmount
+      const productPaid = Math.max(0, Math.min(productBillAmount, directReceivedAmount))
       const pm = activePayments[0]?.paymentMethod || purchaseData.paymentMethod || "Cash"
 
       // A. Product purchase row

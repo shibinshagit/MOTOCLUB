@@ -116,6 +116,14 @@ export async function paySupplierCredit(
             ORDER BY purchase_date ASC, id ASC
           `
 
+      if (targetIds && targetIds.length > 0) {
+        const openIds = new Set(creditPurchases.map((p: any) => Number(p.id)))
+        const missingIds = targetIds.filter((id) => !openIds.has(Number(id)))
+        if (missingIds.length > 0) {
+          throw new Error(`Purchase #${missingIds.join(", #")} is already paid or has no outstanding balance.`)
+        }
+      }
+
       if (targetIds && creditPurchases.length === 0) {
         throw new Error("None of the selected purchases were found or all have already been settled.")
       }
