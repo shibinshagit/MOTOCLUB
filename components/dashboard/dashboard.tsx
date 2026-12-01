@@ -850,15 +850,7 @@ export function Dashboard({
         </div>
 
         <div className="flex items-center space-x-2 sm:space-x-4 flex-shrink-0">
-          {/* Mobile Menu Button */}
-          <Button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            variant="ghost"
-            size="sm"
-            className="sm:hidden flex items-center gap-2"
-          >
-            {isMobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </Button>          {/* Desktop Controls */}
+          {/* Desktop Controls */}
           <div className="hidden sm:flex items-center space-x-2">
             {isAdminStaff && (
               <NotificationBell deviceId={device?.id} role="admin" />
@@ -965,13 +957,15 @@ export function Dashboard({
                       <User className="mr-2 h-4 w-4 text-blue-600" />
                       My Profile
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={handleStaffLogout}
-                      className="cursor-pointer text-amber-700 hover:bg-amber-50"
-                    >
-                      <LogOut className="mr-2 h-4 w-4" />
-                      Staff Logout
-                    </DropdownMenuItem>
+                    {!["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) && (
+                      <DropdownMenuItem
+                        onClick={handleStaffLogout}
+                        className="cursor-pointer text-amber-700 hover:bg-amber-50"
+                      >
+                        <LogOut className="mr-2 h-4 w-4" />
+                        Staff Logout
+                      </DropdownMenuItem>
+                    )}
                   </>
                 ) : (
                   <div className="px-2 py-2 text-sm text-amber-600">No staff authenticated</div>
@@ -985,114 +979,85 @@ export function Dashboard({
             {isAdminStaff && (
               <NotificationBell deviceId={device?.id} role="admin" />
             )}
-            {canAccessTab("product") && (
-              <Button
-                onClick={handleInventoryToggle}
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "h-9 w-9 rounded-full p-0 hover:bg-violet-50 text-violet-700",
-                  activeTab === "product" && "bg-violet-100",
-                )}
-                title="Inventory"
-              >
-                <Package className="h-5 w-5" />
-              </Button>
-            )}
-            {canAccessTab("trending") && (
-              <Button
-                onClick={handleTrendingToggle}
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "h-9 w-9 rounded-full p-0 hover:bg-orange-50 text-orange-600",
-                  activeTab === "trending" && "bg-orange-100",
-                )}
-                title="Trending Products"
-              >
-                <Flame className="h-5 w-5" />
-              </Button>
-            )}
-            {canAccessTab("accounting") && (
-              <Button
-                onClick={() => handleTabChange("accounting")}
-                variant="ghost"
-                size="sm"
-                className="h-9 w-9 rounded-full p-0 hover:bg-emerald-50 text-emerald-700"
-                title="Accounting"
-              >
-                <Landmark className="h-5 w-5" />
-              </Button>
-            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 w-9 rounded-full p-0 hover:bg-gray-100"
-                  title="Staff Profile"
+                  className="h-9 w-9 rounded-full p-0 hover:bg-slate-100 text-slate-700"
+                  title="Menu"
+                  aria-label="Open menu"
                 >
-                  <UserCircle2 className="h-5 w-5 text-gray-700" />
+                  <Menu className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="w-56 bg-white border-gray-200"
-              >
-                <DropdownMenuLabel className="text-gray-900">Staff Profile</DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-gray-200" />
-                {activeStaff ? (
-                  <>
-                    <div className="px-2 py-2">
-                      <p className="text-sm font-medium text-gray-900">{activeStaff.name}</p>
-                      <p className="text-xs text-gray-500">
-                        {activeStaff.role === "admin"
-                          ? "Admin role"
-                          : activeStaff.role === "purchase_manager"
-                            ? "Purchase Manager role"
-                            : activeStaff.role === "partner"
-                              ? "Partner role"
-                              : activeStaff.role === "logistics"
-                                ? "Logistics role"
-                                : "Normal staff role"}
-                      </p>
-                    </div>
-                    <DropdownMenuSeparator className="bg-gray-200" />
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
-                        setActiveTab("profile")
-                        const url = new URL(window.location.href)
-                        url.searchParams.set("tab", "profile")
-                        window.history.pushState({}, "", url.toString())
-                      }}
-                      className="cursor-pointer text-slate-700 hover:bg-slate-100 font-medium"
-                    >
-                      <User className="mr-2 h-4 w-4 text-blue-600" />
-                      My Profile
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={handleStaffLogout}
-                      className="cursor-pointer text-amber-700 hover:bg-amber-50"
-                    >
-                      <LogOut className="mr-2 h-4 w-4" />
-                      Staff Logout
-                    </DropdownMenuItem>
-                  </>
-                ) : (
-                  <div className="px-2 py-2 text-sm text-amber-600">No staff authenticated</div>
+              <DropdownMenuContent align="end" className="w-56 bg-white border-slate-200 shadow-lg">
+                {activeStaff && (
+                  <div className="px-2 py-1.5 border-b border-slate-100 mb-1">
+                    <div className="text-sm font-medium text-slate-800">{activeStaff.name}</div>
+                    <div className="text-xs text-slate-500 capitalize">{activeStaff.role}</div>
+                  </div>
                 )}
+                {canAccessTab("product") && (
+                  <DropdownMenuItem
+                    onClick={handleInventoryToggle}
+                    className="cursor-pointer text-slate-700 hover:bg-violet-50 font-medium"
+                  >
+                    <Package className="mr-2 h-4 w-4 text-violet-700" />
+                    Inventory
+                  </DropdownMenuItem>
+                )}
+                {canAccessTab("trending") && (
+                  <DropdownMenuItem
+                    onClick={handleTrendingToggle}
+                    className="cursor-pointer text-slate-700 hover:bg-orange-50 font-medium"
+                  >
+                    <Flame className="mr-2 h-4 w-4 text-orange-600" />
+                    Trending
+                  </DropdownMenuItem>
+                )}
+                {isAdminStaff && canAccessTab("accounting") && (
+                  <DropdownMenuItem
+                    onClick={() => handleTabChange("accounting")}
+                    className="cursor-pointer text-slate-700 hover:bg-emerald-50 font-medium"
+                  >
+                    <Landmark className="mr-2 h-4 w-4 text-emerald-700" />
+                    Accounting
+                  </DropdownMenuItem>
+                )}
+                {activeStaff && (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
+                      setActiveTab("profile")
+                      const url = new URL(window.location.href)
+                      url.searchParams.set("tab", "profile")
+                      window.history.pushState({}, "", url.toString())
+                    }}
+                    className="cursor-pointer text-slate-700 hover:bg-slate-100 font-medium"
+                  >
+                    <User className="mr-2 h-4 w-4 text-blue-600" />
+                    My Profile
+                  </DropdownMenuItem>
+                )}
+                {activeStaff && !["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) && (
+                  <DropdownMenuItem
+                    onClick={handleStaffLogout}
+                    className="cursor-pointer text-amber-700 hover:bg-amber-50"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Staff Logout
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  onClick={handleLogout}
+                  className="cursor-pointer text-red-600 hover:bg-red-50 font-medium border-t border-slate-100 mt-1"
+                >
+                  <Power className="mr-2 h-4 w-4" />
+                  Logout
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              onClick={handleLogout}
-              variant="ghost"
-              size="sm"
-              className="flex items-center hover:bg-red-50 text-red-600"
-              title="Logout"
-            >
-              <Power className="h-4 w-4" />
-            </Button>
           </div>
         </div>
       </header>
@@ -1122,7 +1087,7 @@ export function Dashboard({
                       "Staff not authenticated"
                     )}
                   </p>
-                  {activeStaff ? (
+                  {activeStaff && !["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) ? (
                     <Button
                       onClick={handleStaffLogout}
                       variant="outline"
