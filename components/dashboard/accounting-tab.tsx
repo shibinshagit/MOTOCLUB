@@ -1026,7 +1026,10 @@ const matchesSearchAndDateRange = (transaction: any) => {
   const description = transaction.description || ""
   const account = transaction.account || ""
 
+  const normalizedSearch = searchTerm.trim().replace(/^#/, "").toLowerCase()
   const matchesSearch =
+    !normalizedSearch ||
+    String(transaction.id ?? "").toLowerCase().includes(normalizedSearch) ||
     description.toLowerCase().includes(searchTerm.toLowerCase()) ||
     account.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (transaction.status && transaction.status.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -2480,7 +2483,8 @@ const renderTransactionList = (
     <div className="overflow-x-auto w-full">
       <div className="min-w-[850px] space-y-2">
         <div className="grid grid-cols-12 gap-4 rounded-lg bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground">
-          <div className="col-span-4">Description</div>
+          <div className="col-span-1">Tx ID</div>
+          <div className="col-span-3">Description</div>
           <div className="col-span-1 text-center">Type</div>
           <div className="col-span-1 text-center">Status</div>
           <div className="col-span-1 text-right">Total Bill</div>
@@ -2557,7 +2561,10 @@ const renderTransactionList = (
                 "View Transaction"
               }
             >
-              <div className="col-span-4 flex items-center gap-2">
+              <div className="col-span-1 text-xs font-mono text-muted-foreground">
+                #{transaction.id}
+              </div>
+              <div className="col-span-3 flex items-center gap-2">
                 <div className="text-muted-foreground">
                   {getTransactionTypeIcon(transaction.type)}
                 </div>
