@@ -3964,7 +3964,39 @@ export async function updateSale(saleData: any) {
           changes.statusChanged
 
         if (hasAccountingChange) {
-          if (changes.newReceived > 0 || changes.newStatus.toLowerCase() === "cancelled") {
+          const isCancelling = changes.newStatus.toLowerCase() === "cancelled"
+          if (isCancelling) {
+            // Only create a refund (Money Out) entry if not explicitly declined and none exists yet
+            if (saleData.createRefund !== false) {
+              const existingRefund = await sql`
+                SELECT id FROM financial_transactions
+                WHERE reference_type = 'sale' AND reference_id = ${saleData.id} AND debit_amount > 0
+                LIMIT 1
+              `
+              const refundAmt = changes.originalReceived > 0 ? changes.originalReceived : changes.newReceived
+              if (existingRefund.length === 0 && refundAmt > 0) {
+                const accountingResult = await recordSaleTransaction({
+                  saleId: saleData.id,
+                  totalAmount: changes.newTotal,
+                  cogsAmount: newCogs,
+                  receivedAmount: refundAmt,
+                  outstandingAmount: changes.outstandingAmount,
+                  status: changes.newStatus,
+                  paymentMethod: saleData.refundPaymentMethod || saleData.paymentMethod || "UPI",
+                  deviceId: saleData.deviceId,
+                  userId: saleData.userId,
+                  customerId: saleData.customerId,
+                  saleDate: changes.newDate,
+                  productCreditAmount: changes.productTotal,
+                  payments: saleData.payments,
+                })
+
+                if (accountingResult.success && accountingResult.transactionId) {
+                  console.log("Refund accounting entry recorded for cancelled sale:", saleData.id)
+                }
+              }
+            }
+          } else if (changes.newReceived > 0) {
             const accountingResult = await recordSaleTransaction({
               saleId: saleData.id,
               totalAmount: changes.newTotal,
@@ -4018,31 +4050,6 @@ export async function updateSale(saleData: any) {
         console.error("Error creating accounting entry:", accountingError)
         // Don't fail the sale update if accounting fails
       }
-
-    // 8.5 Sync Job Card Delivery Status if fully paid
-    try {
-      if (changes.newPaymentStatus.toLowerCase() === "paid") {
-        const jobCardResult = await sql`
-          SELECT id, delivery_status 
-          FROM job_cards 
-          WHERE sale_id = ${saleData.id}
-        `
-
-        if (jobCardResult.length > 0) {
-          const jobCard = jobCardResult[0]
-          if (jobCard.delivery_status?.toLowerCase() === "paid") {
-            await sql`
-              UPDATE job_cards
-              SET delivery_status = 'Pending',
-                  updated_at = ${new Date()}
-              WHERE id = ${jobCard.id}
-            `
-          }
-        }
-      }
-    } catch (jobCardSyncError) {
-      console.error("Error syncing job card delivery status:", jobCardSyncError)
-    }
 
     // 9. Revalidate the dashboard page to show the updated sale
     revalidatePath("/dashboard")
@@ -5413,6 +5420,124 @@ export async function processSaleReturnRefund(input: {
     return {
       success: false,
       message: err instanceof Error ? err.message : "Failed to process return refund",
+    }
+  }
+}
+
+export async function cancelSale(input: {
+  saleId: number
+  deviceId?: number
+  createRefund?: boolean
+  refundPaymentMethod?: string
+}) {
+  try {
+    const { saleId, deviceId, createRefund = true, refundPaymentMethod } = input
+    const rows = deviceId
+      ? await sql`SELECT * FROM sales WHERE id = ${saleId} AND device_id = ${deviceId}`
+      : await sql`SELECT * FROM sales WHERE id = ${saleId}`
+
+    if (rows.length === 0) {
+      return { success: false, message: "Sale not found" }
+    }
+
+    const sale = rows[0]
+    const currentStatus = String(sale.status || "").toLowerCase()
+    if (currentStatus === "cancelled") {
+      return { success: false, message: `Sale #${saleId} is already cancelled` }
+    }
+    if (currentStatus === "returned") {
+      return { success: false, message: `Sale #${saleId} is already returned` }
+    }
+
+    const actualDeviceId = Number(sale.device_id || deviceId || 1)
+    const receivedAmount = Math.max(0, Number(sale.received_amount) || 0)
+
+    // Restore stock for non-service sale items (services have product_id = NULL)
+    const items = await sql`
+      SELECT product_id, product_variant_id, quantity
+      FROM sale_items
+      WHERE sale_id = ${saleId}
+    `
+    for (const item of items) {
+      if (!item.product_id || Number(item.quantity) <= 0) continue
+      const stockResult = await updateProductStock(
+        item.product_id,
+        item.product_variant_id,
+        null,
+        Number(item.quantity),
+        "add",
+        actualDeviceId
+      )
+      if (stockResult.success) {
+        await createStockHistoryEntry(
+          item.product_id,
+          item.product_variant_id,
+          null,
+          "return_restocked",
+          Number(item.quantity),
+          saleId,
+          "sale",
+          actualDeviceId,
+          `Sale #${saleId} cancelled - stock restored`
+        )
+      }
+    }
+
+    await sql`
+      UPDATE sales
+      SET status = 'Cancelled',
+          delivery_status = 'Cancelled',
+          updated_at = NOW()
+      WHERE id = ${saleId}
+    `
+
+    let refundRecorded = false
+    if (createRefund && receivedAmount > 0) {
+      const existingRefund = await sql`
+        SELECT id FROM financial_transactions
+        WHERE reference_type = 'sale' AND reference_id = ${saleId} AND debit_amount > 0
+        LIMIT 1
+      `
+      if (existingRefund.length === 0) {
+        const paymentMethod = refundPaymentMethod || sale.payment_method || "UPI"
+        const companyId = sale.company_id || 1
+        const description = `Sale #${saleId} - Cancelled Refund - ${paymentMethod}`
+        await sql`
+          INSERT INTO financial_transactions (
+            transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'Sale Cancellation Refund', 'sale', ${saleId},
+            ${receivedAmount}, ${receivedAmount}, 0, ${receivedAmount}, 0,
+            'Completed', ${paymentMethod}, ${description},
+            ${actualDeviceId}, ${companyId}, ${sale.created_by || 1}, NOW()
+          )
+        `
+        refundRecorded = true
+      }
+    }
+
+    try {
+      revalidatePath("/dashboard")
+      revalidatePath("/staff/dashboard")
+      revalidatePath("/sales")
+      revalidatePath("/accounts")
+      revalidatePath("/transactions")
+    } catch (_) {}
+
+    return {
+      success: true,
+      refundRecorded,
+      message: refundRecorded
+        ? `Sale #${saleId} cancelled and refund of ${receivedAmount.toFixed(2)} recorded in ledger.`
+        : `Sale #${saleId} cancelled and stock restored.`,
+    }
+  } catch (err: any) {
+    console.error("cancelSale error:", err)
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Failed to cancel sale",
     }
   }
 }

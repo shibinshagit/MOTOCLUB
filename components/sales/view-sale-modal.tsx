@@ -4,7 +4,7 @@ import { useState, useEffect, type ReactNode } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Edit, Loader2, Package, Printer, RefreshCw, RotateCcw, Trash2, Wrench } from "lucide-react"
+import { Edit, Loader2, Package, Printer, RefreshCw, RotateCcw, Trash2, Wrench, XCircle } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { notifyError, notifySuccess } from "@/lib/notifications"
 import {
@@ -22,7 +22,7 @@ import { format } from "date-fns"
 import { useSelector } from "react-redux"
 import { selectDeviceCurrency, selectDeviceId } from "@/store/slices/deviceSlice"
 import { printSalesReceipt } from "@/lib/receipt-utils"
-import { getSaleDetails, updateSale, updateSaleDeliveryStatus } from "@/app/actions/sale-actions"
+import { cancelSale, getSaleDetails, updateSale, updateSaleDeliveryStatus } from "@/app/actions/sale-actions"
 import { getProductById } from "@/app/actions/product-actions"
 import { ProductDetailSlider } from "@/components/products/product-detail-slider"
 import ReturnSaleModal from "@/components/sales/return-sale-modal"
@@ -159,6 +159,10 @@ export default function ViewSaleModal({
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false)
   const [isReplacementModalOpen, setIsReplacementModalOpen] = useState(false)
   const [isUpdatingDelivery, setIsUpdatingDelivery] = useState(false)
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
+  const [cancelInProgress, setCancelInProgress] = useState(false)
+  const [createRefundOnCancel, setCreateRefundOnCancel] = useState(true)
+  const [refundMethodOnCancel, setRefundMethodOnCancel] = useState("UPI")
   const { toast } = useToast()
 
   const closeDetailProduct = () => setDetailProduct(null)
@@ -479,6 +483,26 @@ export default function ViewSaleModal({
               >
                 <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                 Return
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setCreateRefundOnCancel(true)
+                  setRefundMethodOnCancel(saleData?.payment_method || "UPI")
+                  setIsCancelConfirmOpen(true)
+                }}
+                disabled={
+                  isLoading ||
+                  cancelInProgress ||
+                  !saleData ||
+                  saleData.status === "Cancelled" ||
+                  saleData.status === "Returned"
+                }
+                className="h-8 border-rose-200 bg-white px-3 text-xs text-rose-700 hover:bg-rose-50"
+              >
+                <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                Cancel Order
               </Button>
               <Button
                 variant="outline"
@@ -996,6 +1020,81 @@ export default function ViewSaleModal({
           onSuccess={reloadSaleDetails}
         />
       ) : null}
+
+      <AlertDialog open={isCancelConfirmOpen} onOpenChange={setIsCancelConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel Order #{saleId}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will mark the order as <strong>Cancelled</strong> and restore product stock to inventory.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {Number(saleData?.received_amount) > 0 && (
+            <div className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createRefundOnCancel}
+                  onChange={(e) => setCreateRefundOnCancel(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                />
+                <span className="text-amber-900">
+                  Create automatic refund entry (<strong>Money Out</strong>) of{" "}
+                  <strong>{formatCurrency(Number(saleData.received_amount))}</strong> in ledger
+                </span>
+              </label>
+              {createRefundOnCancel && (
+                <div className="flex items-center gap-2 pl-6">
+                  <span className="text-xs text-amber-800">Refund Method:</span>
+                  <select
+                    value={refundMethodOnCancel}
+                    onChange={(e) => setRefundMethodOnCancel(e.target.value)}
+                    className="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-slate-800"
+                  >
+                    <option value="UPI">UPI</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelInProgress}>Keep Order</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={cancelInProgress}
+              onClick={async (e) => {
+                e.preventDefault()
+                if (!saleId) return
+                setCancelInProgress(true)
+                try {
+                  const res = await cancelSale({
+                    saleId,
+                    deviceId: deviceId || undefined,
+                    createRefund: createRefundOnCancel,
+                    refundPaymentMethod: refundMethodOnCancel,
+                  })
+                  if (res.success) {
+                    notifySuccess(toast, res.message || "Order cancelled")
+                    setIsCancelConfirmOpen(false)
+                    await reloadSaleDetails()
+                  } else {
+                    notifyError(toast, res.message || "Failed to cancel order")
+                  }
+                } catch {
+                  notifyError(toast, "Failed to cancel order")
+                } finally {
+                  setCancelInProgress(false)
+                }
+              }}
+              className="bg-rose-600 text-white hover:bg-rose-700"
+            >
+              {cancelInProgress ? "Cancelling..." : "Confirm Cancel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
