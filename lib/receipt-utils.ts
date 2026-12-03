@@ -1619,15 +1619,11 @@ const DEFAULT_LOGISTIC_PHONE = "+91 8089872576";
 
 function isCodPaymentStatus(sale: any): boolean {
   if (!sale) return false;
-  const pStatus = String(sale.payment_status || sale.paymentStatus || '').trim().toLowerCase();
-  const pMethod = String(sale.payment_method || sale.paymentMethod || '').trim().toLowerCase();
+  const typeOfSale = String(sale.type_of_sale || sale.typeOfSale || '').trim().toLowerCase();
   return (
-    pStatus === 'cod' ||
-    pStatus === 'cash on delivery' ||
-    pStatus === 'cash_on_delivery' ||
-    pMethod === 'cod' ||
-    pMethod === 'cash on delivery' ||
-    pMethod === 'cash_on_delivery'
+    typeOfSale === 'cash on delivery' ||
+    typeOfSale === 'cash_on_delivery' ||
+    typeOfSale === 'cod'
   );
 }
 

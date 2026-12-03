@@ -417,7 +417,7 @@ export default function SalesExcelTable({
       : showActions
   const tableColSpan = (isFinancialHidden ? 8 : 13) + (canShowActions ? 1 : 0)
   const [typeFilter, setTypeFilter] = useState<"all" | "normal" | "job_card">("all")
-  const [typeOfSaleFilter, setTypeOfSaleFilter] = useState<"all" | "walk in" | "courier" | "pending_payments">("all")
+  const [typeOfSaleFilter, setTypeOfSaleFilter] = useState<"all" | "walk in" | "pre delivery" | "cash on delivery" | "pending_payments">("all")
   const [selectedSales, setSelectedSales] = useState<number[]>([])
   const [allMatchingSales, setAllMatchingSales] = useState<{ id: number; isJobCard: boolean }[]>([])
   const [loadedSalesCache, setLoadedSalesCache] = useState<Record<number, any>>({})
@@ -594,7 +594,7 @@ export default function SalesExcelTable({
     const typeOfSale = String(currentSale.type_of_sale || "").trim().toLowerCase()
     if (typeOfSale === "walk in" && !targetStatus) {
       initialShipping.fulfillmentType = "pickup"
-    } else if (typeOfSale === "courier" || targetStatus === "Shipped" || targetStatus === "Shipping") {
+    } else if (["pre delivery", "cash on delivery"].includes(typeOfSale) || targetStatus === "Shipped" || targetStatus === "Shipping") {
       initialShipping.fulfillmentType = "ship"
     }
     if (!initialShipping.shippingAddress) {
@@ -800,7 +800,7 @@ export default function SalesExcelTable({
 
         const isJobCard = isJobCardSale(s)
         const isCourier =
-          (s.type_of_sale || "").trim().toLowerCase() === "courier" ||
+          ["pre delivery", "cash on delivery"].includes((s.type_of_sale || "").trim().toLowerCase()) ||
           fType === "ship" ||
           Number(s.courier_paid_extra) > 0
         const isJobCardCourier = isJobCard && isCourier
@@ -1776,18 +1776,34 @@ export default function SalesExcelTable({
                 <button
                   type="button"
                   onClick={() => {
-                    setTypeOfSaleFilter("courier")
+                    setTypeOfSaleFilter("pre delivery")
                     setPage(1)
                     setSelectedSales([])
                   }}
                   className={cn(
                     "px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap",
-                    typeOfSaleFilter === "courier"
+                    typeOfSaleFilter === "pre delivery"
                       ? "bg-white text-slate-900 shadow-2xs font-bold"
                       : "text-slate-600 hover:text-slate-900",
                   )}
                 >
-                  Courier
+                  Pre Delivery
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeOfSaleFilter("cash on delivery")
+                    setPage(1)
+                    setSelectedSales([])
+                  }}
+                  className={cn(
+                    "px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap",
+                    typeOfSaleFilter === "cash on delivery"
+                      ? "bg-white text-slate-900 shadow-2xs font-bold"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  Cash On Delivery
                 </button>
                 <button
                   type="button"
@@ -2068,7 +2084,7 @@ export default function SalesExcelTable({
                     const isDirectOrder = isDirect
                     const isJobCard = isJobCardSale(sale)
                     const isCourier =
-                      (sale.type_of_sale || "").trim().toLowerCase() === "courier" ||
+                      ["pre delivery", "cash on delivery"].includes((sale.type_of_sale || "").trim().toLowerCase()) ||
                       (sale.fulfillment_type || "").trim().toLowerCase() === "ship" ||
                       Number(sale.courier_paid_extra) > 0
                     const isJobCardCourier = isJobCard && isCourier
@@ -2272,6 +2288,28 @@ export default function SalesExcelTable({
                                   NORMAL
                                 </span>
                               )}
+                              {(() => {
+                                const t = (sale.type_of_sale || "walk in").trim().toLowerCase()
+                                if (t === "cash on delivery") {
+                                  return (
+                                    <span className="inline-flex items-center rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-800 border border-orange-200">
+                                      CASH ON DELIVERY
+                                    </span>
+                                  )
+                                }
+                                if (t === "pre delivery") {
+                                  return (
+                                    <span className="inline-flex items-center rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 border border-sky-200">
+                                      PRE DELIVERY
+                                    </span>
+                                  )
+                                }
+                                return (
+                                  <span className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-700 border border-gray-200">
+                                    WALK-IN
+                                  </span>
+                                )
+                              })()}
                               {(sale.source === "ECOMMERCE" || sale.external_order_id) && (
                                 <span className="inline-flex items-center rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-800 border border-purple-200">
                                   ECOM
@@ -2762,7 +2800,7 @@ export default function SalesExcelTable({
                 const profitAmount = getSaleProfit(sale)
                 const isDirectOrder = (sale.delivery_status || "").trim().toLowerCase() === "direct"
                 const isCourier =
-                  (sale.type_of_sale || "").trim().toLowerCase() === "courier" ||
+                  ["pre delivery", "cash on delivery"].includes((sale.type_of_sale || "").trim().toLowerCase()) ||
                   (sale.fulfillment_type || "").trim().toLowerCase() === "ship" ||
                   Number(sale.courier_paid_extra) > 0
                 const isJobCardCourier = isJobCard && isCourier
