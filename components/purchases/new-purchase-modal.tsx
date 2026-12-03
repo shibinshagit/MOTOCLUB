@@ -746,14 +746,12 @@ export default function NewPurchaseModal({
                         {currencySymbol} {subtotal.toFixed(2)}
                       </span>
                     </div>
-                    {taxAmount > 0 && (
-                      <div className="flex justify-between text-gray-600">
-                        <span>Tax:</span>
-                        <span>
-                          +{currencySymbol} {taxAmount.toFixed(2)}
-                        </span>
-                      </div>
-                    )}
+                    <div className="flex justify-between text-gray-600">
+                      <span>Tax:</span>
+                      <span>
+                        {currencySymbol} {taxAmount.toFixed(2)}
+                      </span>
+                    </div>
                     <div className="flex justify-between items-center">
                       <span className="text-gray-600">Discount:</span>
                       <Input

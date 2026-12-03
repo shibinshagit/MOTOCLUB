@@ -828,24 +828,6 @@ export async function recordPurchaseTransaction(purchaseData: {
           SET expense_courier = ${courierCharge}, updated_at = NOW()
           WHERE id = ${linkedSaleId}
         `
-      } else {
-        // Stock purchase: Deduct as Purchase courier charge
-        const courierDesc = `Purchase #${purchaseData.purchaseId} - Courier charge`
-        const shipRes = await query`
-          INSERT INTO financial_transactions (
-            transaction_type, reference_type, reference_id,
-            amount, received_amount, cost_amount, debit_amount, credit_amount,
-            status, payment_method, description, device_id, company_id, created_by, transaction_date
-          ) VALUES (
-            'purchase_shipping', 'purchase', ${purchaseData.purchaseId},
-            ${courierCharge}, ${courierCharge}, 0, ${courierCharge}, 0,
-            'Completed', ${pm}, ${courierDesc}, 
-            ${purchaseData.deviceId}, ${companyId}, ${purchaseData.userId}, ${effectiveCourierDate.toISOString()}
-          ) RETURNING id
-        `
-        if (!lastInsertedId) {
-          lastInsertedId = shipRes[0]?.id
-        }
       }
 
       return { success: true, transactionId: lastInsertedId }
@@ -1172,7 +1154,10 @@ export async function getPendingCourierPurchases(deviceId: number) {
       FROM purchases p
       WHERE p.device_id = ${deviceId}
         AND COALESCE(p.status, '') != 'cancelled'
-        AND COALESCE(p.courier_charge, 0) > 0
+        AND (
+          COALESCE(p.total_amount, 0) = 0
+          OR COALESCE(p.received_amount, 0) < COALESCE(p.total_amount, 0)
+        )
         AND NOT EXISTS (
           SELECT 1 FROM financial_transactions ft
           WHERE ft.device_id = p.device_id
@@ -1329,7 +1314,10 @@ export async function recordCourierExpenseFromPettyCash(input: RecordCourierExpe
         `
         await sql`
           UPDATE purchases
-          SET courier_charge = ${amount}, updated_at = NOW()
+          SET
+            total_amount = GREATEST(0, COALESCE(total_amount, 0) - COALESCE(courier_charge, 0) + ${amount}),
+            courier_charge = ${amount},
+            updated_at = NOW()
           WHERE id = ${purchaseId}
         `
       } else {
@@ -1352,7 +1340,10 @@ export async function recordCourierExpenseFromPettyCash(input: RecordCourierExpe
 
         await sql`
           UPDATE purchases
-          SET courier_charge = ${amount}, updated_at = NOW()
+          SET
+            total_amount = GREATEST(0, COALESCE(total_amount, 0) - COALESCE(courier_charge, 0) + ${amount}),
+            courier_charge = ${amount},
+            updated_at = NOW()
           WHERE id = ${purchaseId}
         `
       }

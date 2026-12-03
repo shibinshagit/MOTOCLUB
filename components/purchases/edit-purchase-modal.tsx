@@ -656,6 +656,12 @@ export default function EditPurchaseModal({
                             {localCurrency} {subtotal.toFixed(2)}
                           </span>
                         </div>
+                        <div className="flex justify-between text-gray-600">
+                          <span>Tax:</span>
+                          <span>
+                            {localCurrency} {taxAmount.toFixed(2)}
+                          </span>
+                        </div>
                         <div className="flex justify-between items-center text-sm">
                           <div>
                             <div className="flex items-center gap-2">

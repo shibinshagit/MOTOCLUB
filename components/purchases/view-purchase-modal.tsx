@@ -243,15 +243,17 @@ export default function ViewPurchaseModal({
 
     let courierCharge = Number(purchaseData.courier_charge) || 0
     let discount = Number(purchaseData.discount) || 0
-    const total = Number.parseFloat(purchaseData.total_amount) || (subtotal + taxTotal - discount)
-    const grandTotal = total + courierCharge
+    const parsedTotal = Number.parseFloat(purchaseData.total_amount)
+    const total = !isNaN(parsedTotal) && parsedTotal > 0 ? parsedTotal : (subtotal + taxTotal + courierCharge - discount)
+    const grandTotal = total
 
     const status = purchaseData.status === "Partial" ? "Credit" : purchaseData.status
+    const recordedPaid = Number.parseFloat(purchaseData.received_amount)
     let paid = 0
     if (status === "Credit") {
-      paid = Number.parseFloat(purchaseData.received_amount) || 0
+      paid = !isNaN(recordedPaid) ? recordedPaid : 0
     } else if (status === "Paid") {
-      paid = total
+      paid = !isNaN(recordedPaid) && recordedPaid > 0 ? recordedPaid : Math.max(0, total - courierCharge)
     } else if (status === "Cancelled") {
       paid = 0
     }
