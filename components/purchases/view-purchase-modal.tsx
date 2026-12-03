@@ -249,11 +249,17 @@ export default function ViewPurchaseModal({
 
     const status = purchaseData.status === "Partial" ? "Credit" : purchaseData.status
     const recordedPaid = Number.parseFloat(purchaseData.received_amount)
+    const courierPaid = Number(purchaseData.courier_paid) || 0
     let paid = 0
     if (status === "Credit") {
-      paid = !isNaN(recordedPaid) ? recordedPaid : 0
+      const supplierPaid = !isNaN(recordedPaid) ? recordedPaid : 0
+      paid = Math.min(total, supplierPaid + courierPaid)
     } else if (status === "Paid") {
-      paid = !isNaN(recordedPaid) && recordedPaid > 0 ? recordedPaid : Math.max(0, total - courierCharge)
+      if (!isNaN(recordedPaid) && recordedPaid > 0) {
+        paid = recordedPaid < total ? Math.min(total, recordedPaid + courierPaid) : recordedPaid
+      } else {
+        paid = Math.min(total, Math.max(0, total - courierCharge) + courierPaid)
+      }
     } else if (status === "Cancelled") {
       paid = 0
     }
@@ -569,10 +575,24 @@ export default function ViewPurchaseModal({
                   <div className="p-3 divide-y divide-slate-100">
                     {purchaseData.payments.map((p: any, idx: number) => (
                       <div key={idx} className="flex justify-between items-center py-1.5 text-xs">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-slate-800">{p.paymentMethod}</span>
-                          {p.referenceNumber ? <span className="text-slate-400 font-mono text-[11px]">(Ref: {p.referenceNumber})</span> : null}
-                          {p.notes ? <span className="text-slate-400 italic text-[11px]">- {p.notes}</span> : null}
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-slate-800">{p.paymentMethod}</span>
+                            {p.referenceNumber ? <span className="text-slate-400 font-mono text-[11px]">(Ref: {p.referenceNumber})</span> : null}
+                            {p.notes ? <span className="text-slate-400 italic text-[11px]">- {p.notes}</span> : null}
+                          </div>
+                          {(p.transactionDate || p.createdAt) ? (
+                            <span className="text-[11px] text-slate-400">
+                              {new Date(p.transactionDate || p.createdAt).toLocaleString("en-IN", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: true,
+                              })}
+                            </span>
+                          ) : null}
                         </div>
                         <span className="font-semibold text-slate-900">{formatCurrency(p.amount)}</span>
                       </div>

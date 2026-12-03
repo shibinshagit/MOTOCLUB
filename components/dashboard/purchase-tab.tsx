@@ -162,6 +162,7 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
   const deviceCurrency = useSelector(selectDeviceCurrency)
 
   const [purchasesRefreshKey, setPurchasesRefreshKey] = useState(0)
+  const [editingCourierPaid, setEditingCourierPaid] = useState(0)
   const globalDateRange = useSelector(selectDateRange)
   const [purchasesViewMonth, setPurchasesViewMonth] = useState(() => startOfMonth(new Date()))
   const [purchaseSearch, setPurchaseSearch] = useState("")
@@ -458,6 +459,10 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
     return products.reduce((sum, product) => sum + (Number(product.total) || 0), 0)
   }, [products])
 
+  const taxAmount = useMemo(() => {
+    return products.reduce((sum, product) => sum + (Number(product.taxAmount) || 0), 0)
+  }, [products])
+
   const autoCourierCharge = useMemo(
     () => calculatePurchaseCourierCharge(subtotal, courierChargePercentage),
     [subtotal, courierChargePercentage]
@@ -465,9 +470,8 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
   const courierCharge = customCourierCharge !== null ? customCourierCharge : autoCourierCharge
 
   const totalAmount = useMemo(() => {
-    const lineTaxTotal = products.reduce((sum, product) => sum + (Number(product.taxAmount) || 0), 0)
-    return Math.max(0, Number(subtotal) + lineTaxTotal - Number(discountAmount) + Number(courierCharge))
-  }, [products, subtotal, discountAmount, courierCharge])
+    return Math.max(0, Number(subtotal) + taxAmount - Number(discountAmount) + Number(courierCharge))
+  }, [subtotal, taxAmount, discountAmount, courierCharge])
 
   const purchaseItemsWithAllocations = useMemo(() => {
     const items = products.flatMap((product): any[] => {
@@ -818,6 +822,7 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
         setPurchaseType(purchase.purchase_type || "Stock")
         setPaymentMethod(purchase.payment_method || "Cash")
         setReceivedAmount(Number(purchase.received_amount) || 0)
+        setEditingCourierPaid(Number(purchase.courier_paid) || 0)
         setNotes(purchase.notes || "")
 
         const lineTotalsBeforeDiscount = items.reduce(
@@ -1094,14 +1099,22 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
     if (paymentStatus === "Cancelled" || paymentStatus === "Paid") return 0
     const total = Number(purchase.total_amount) || 0
     const received = Number(purchase.received_amount) || 0
-    return Math.max(0, total - received)
+    const courierPaid = Number(purchase.courier_paid) || 0
+    return Math.max(0, total - Math.min(total, received + courierPaid))
   }
 
   const getPaidAmount = (purchase: any) => {
     const paymentStatus = normalizePaymentStatus(purchase.status || "")
     if (paymentStatus === "Cancelled") return 0
-    if (paymentStatus === "Paid") return Number(purchase.total_amount) || 0
-    return Number(purchase.received_amount) || 0
+    const total = Number(purchase.total_amount) || 0
+    const received = Number(purchase.received_amount) || 0
+    const courierPaid = Number(purchase.courier_paid) || 0
+    if (paymentStatus === "Paid") {
+      return received > 0
+        ? (received < total ? Math.min(total, received + courierPaid) : received)
+        : Math.min(total, Math.max(0, total - (Number(purchase.courier_charge) || 0)) + courierPaid)
+    }
+    return Math.min(total, received + courierPaid)
   }
 
   const handleCreateDraftTab = () => {
@@ -1800,8 +1813,13 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
                                 placeholder="0.00"
                               />
                               <p className="text-xs text-gray-500">
-                                Remaining: {currency} {(totalAmount - receivedAmount).toFixed(2)}
+                                Remaining: {currency} {Math.max(0, totalAmount - receivedAmount - editingCourierPaid).toFixed(2)}
                               </p>
+                              {editingCourierPaid > 0 && (
+                                <p className="text-xs text-emerald-600">
+                                  Courier Paid (Petty Cash): {currency} {editingCourierPaid.toFixed(2)}
+                                </p>
+                              )}
                             </>
                           ) : (
                             <Input
@@ -1837,6 +1855,12 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
                           <span className="font-medium text-xs text-gray-900">Subtotal:</span>
                           <span className="text-sm text-gray-900">
                             {currency} {subtotal.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center py-1 border-t border-gray-200">
+                          <span className="font-medium text-xs text-gray-900">Tax:</span>
+                          <span className="text-sm text-gray-900">
+                            {currency} {taxAmount.toFixed(2)}
                           </span>
                         </div>
                         <div className="flex justify-between items-center py-1 border-t border-gray-200 text-sm">

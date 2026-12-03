@@ -50,6 +50,17 @@ async function queryDevicePurchases(deviceId: number, options: GetUserPurchasesO
       p.*,
       COALESCE(
         (
+          SELECT COALESCE(SUM(ft.debit_amount), 0)
+          FROM financial_transactions ft
+          WHERE ft.reference_type = 'purchase'
+            AND ft.reference_id = p.id
+            AND ft.transaction_type = 'purchase_shipping'
+            AND ft.debit_amount > 0
+        ),
+        0
+      ) as courier_paid,
+      COALESCE(
+        (
           SELECT STRING_AGG(
             CONCAT(
               pr2.name,
@@ -162,8 +173,9 @@ function purchaseItemsSummarySql(alias: string) {
 const P_NORM_STATUS = `(CASE WHEN COALESCE(p.status, '') = 'Partial' THEN 'Cancelled' ELSE COALESCE(p.status, '') END)`
 const P_TOTAL = `COALESCE(p.total_amount, 0)::numeric`
 const P_RECEIVED = `COALESCE(p.received_amount, 0)::numeric`
-const P_PAID = `(CASE WHEN ${P_NORM_STATUS} = 'Cancelled' THEN 0 WHEN ${P_NORM_STATUS} = 'Paid' THEN ${P_TOTAL} ELSE ${P_RECEIVED} END)`
-const P_REMAINING = `(CASE WHEN ${P_NORM_STATUS} IN ('Cancelled', 'Paid') THEN 0 ELSE GREATEST(0, ${P_TOTAL} - ${P_RECEIVED}) END)`
+const P_COURIER_PAID = `COALESCE((SELECT SUM(ft.debit_amount) FROM financial_transactions ft WHERE ft.reference_type = 'purchase' AND ft.reference_id = p.id AND ft.transaction_type = 'purchase_shipping' AND ft.debit_amount > 0), 0)::numeric`
+const P_PAID = `(CASE WHEN ${P_NORM_STATUS} = 'Cancelled' THEN 0 WHEN ${P_NORM_STATUS} = 'Paid' THEN ${P_TOTAL} ELSE LEAST(${P_TOTAL}, ${P_RECEIVED} + ${P_COURIER_PAID}) END)`
+const P_REMAINING = `(CASE WHEN ${P_NORM_STATUS} IN ('Cancelled', 'Paid') THEN 0 ELSE GREATEST(0, ${P_TOTAL} - LEAST(${P_TOTAL}, ${P_RECEIVED} + ${P_COURIER_PAID})) END)`
 const P_DELIVERED = `(COALESCE(NULLIF(p.purchase_status, ''), 'Delivered') = 'Delivered')`
 const numText = (expr: string) => `TRIM(TO_CHAR(ROUND(${expr}, 2), 'FM999999999990.00'))`
 
@@ -302,7 +314,15 @@ export async function getPaginatedUserPurchases(deviceId: number, options: GetPa
     const filterParams = buildPurchaseFilterParams(deviceId, options)
     const params = [...filterParams, pageSize, offset]
     const text = `
-      SELECT q.*, ${purchaseItemsSummarySql("q")} AS items_summary
+      SELECT q.*, ${purchaseItemsSummarySql("q")} AS items_summary,
+        COALESCE((
+          SELECT SUM(ft.debit_amount)
+          FROM financial_transactions ft
+          WHERE ft.reference_type = 'purchase'
+            AND ft.reference_id = q.id
+            AND ft.transaction_type = 'purchase_shipping'
+            AND ft.debit_amount > 0
+        ), 0)::float8 AS courier_paid
       FROM (
         SELECT p.*, COUNT(*) OVER() AS total_count
         FROM purchases p
@@ -517,15 +537,70 @@ export async function getPurchaseDetails(purchaseId: number) {
       // Table might not exist yet
     }
 
+    let courierPaid = 0
+    const courierPayments: Array<{ paymentMethod: string; amount: number; transactionDate?: string | Date | null }> = []
+    const pRow = purchase[0]
+    const isDropship = (pRow.purchase_type || "").toLowerCase() === "dropship"
+    if (isDropship && pRow.notes) {
+      const match = String(pRow.notes).match(/(?:Job Card|Order|Sale)\s*#(\d+)/i)
+      if (match) {
+        const linkedSaleId = parseInt(match[1], 10)
+        const saleShipRows = await sql`
+          SELECT debit_amount, payment_method, COALESCE(transaction_date, created_at) as tx_date
+          FROM financial_transactions
+          WHERE reference_type = 'sale'
+            AND reference_id = ${linkedSaleId}
+            AND transaction_type = 'sale_shipping'
+            AND debit_amount > 0
+          ORDER BY COALESCE(transaction_date, created_at) ASC
+        `
+        for (const r of saleShipRows) {
+          const amt = Number(r.debit_amount) || 0
+          courierPaid += amt
+          courierPayments.push({
+            paymentMethod: `Courier (${r.payment_method || "Cash"})`,
+            amount: amt,
+            transactionDate: r.tx_date,
+          })
+        }
+      }
+    } else {
+      const shipRows = await sql`
+        SELECT debit_amount, payment_method, COALESCE(transaction_date, created_at) as tx_date
+        FROM financial_transactions
+        WHERE reference_type = 'purchase'
+          AND reference_id = ${purchaseId}
+          AND transaction_type = 'purchase_shipping'
+          AND debit_amount > 0
+        ORDER BY COALESCE(transaction_date, created_at) ASC
+      `
+      for (const r of shipRows) {
+        const amt = Number(r.debit_amount) || 0
+        courierPaid += amt
+        courierPayments.push({
+          paymentMethod: `Courier (${r.payment_method || "Cash"})`,
+          amount: amt,
+          transactionDate: r.tx_date,
+        })
+      }
+    }
+
+    const basePayments: any[] = (paymentsList.length > 0 ? [...paymentsList] : [
+      {
+        paymentMethod: purchase[0].payment_method || "Cash",
+        amount: Number(purchase[0].received_amount) || 0,
+        transactionDate: purchase[0].purchase_date || purchase[0].created_at,
+      }
+    ]).filter((p) => Number(p.amount) > 0)
+    for (const cp of courierPayments) {
+      basePayments.push(cp)
+    }
+
     const purchaseData = {
       returns: returnsList,
       ...purchase[0],
-      payments: paymentsList.length > 0 ? paymentsList : [
-        {
-          paymentMethod: purchase[0].payment_method || "Cash",
-          amount: Number(purchase[0].received_amount) || 0,
-        }
-      ],
+      courier_paid: courierPaid,
+      payments: basePayments,
     }
 
     return {
@@ -1878,9 +1953,39 @@ export async function getPurchaseById(id: number) {
 
     console.log("Found purchase items:", itemsResult)
 
+    // Check if courier charge was paid separately via Petty Cash / Accounts
+    let courierPaid = 0
+    const isDropship = (purchase.purchase_type || "").toLowerCase() === "dropship"
+    if (isDropship && purchase.notes) {
+      const match = String(purchase.notes).match(/(?:Job Card|Order|Sale)\s*#(\d+)/i)
+      if (match) {
+        const linkedSaleId = parseInt(match[1], 10)
+        const saleShipRows = await sql`
+          SELECT COALESCE(SUM(debit_amount), 0) as total
+          FROM financial_transactions
+          WHERE reference_type = 'sale'
+            AND reference_id = ${linkedSaleId}
+            AND transaction_type = 'sale_shipping'
+            AND debit_amount > 0
+        `
+        courierPaid = Number(saleShipRows[0]?.total) || 0
+      }
+    } else {
+      const shipRows = await sql`
+        SELECT COALESCE(SUM(debit_amount), 0) as total
+        FROM financial_transactions
+        WHERE reference_type = 'purchase'
+          AND reference_id = ${id}
+          AND transaction_type = 'purchase_shipping'
+          AND debit_amount > 0
+      `
+      courierPaid = Number(shipRows[0]?.total) || 0
+    }
+
     // Combine purchase and items
     const result = {
       ...purchase,
+      courier_paid: courierPaid,
       items: itemsResult,
     }
 
