@@ -56,6 +56,12 @@ export default function LoginForm() {
 
       // For staff, partner, purchase manager, and logistics, verify active status in database before redirecting!
       if (device.user?.id && ["STAFF", "PARTNER", "PURCHASE_MANAGER", "LOGISTICS"].includes(userRole)) {
+        if (userRole !== "PARTNER" && typeof window !== "undefined") {
+          const sessionKey = `staff_session_device_${device.id}`
+          if (!localStorage.getItem(sessionKey)) {
+            return
+          }
+        }
         try {
           const { verifyStaffActiveStatus, clearStaffSession } = await import("@/app/actions/staff-actions")
           const res = await verifyStaffActiveStatus(device.user.id, device.id)
