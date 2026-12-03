@@ -817,9 +817,11 @@ export default function AccountingTab({ userId, companyId, deviceId }: Accountin
   }
 
   // Enhanced purchase handlers for ViewPurchaseModal
-  const handleEditPurchase = (purchaseId: number) => {
+  const handleEditPurchase = (purchaseOrId: number | { id: number }) => {
+    const id = typeof purchaseOrId === "number" ? purchaseOrId : purchaseOrId?.id
+    if (!id) return
     setViewPurchaseId(null)
-    setEditPurchaseId(purchaseId)
+    setEditPurchaseId(id)
   }
 
   const handleDeletePurchase = async (purchaseId: number) => {
