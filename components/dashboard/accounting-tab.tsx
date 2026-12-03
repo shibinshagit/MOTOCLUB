@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
+import { useRouter, usePathname } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -816,12 +817,17 @@ export default function AccountingTab({ userId, companyId, deviceId }: Accountin
     }
   }
 
+  const router = useRouter()
+  const pathname = usePathname()
+
   // Enhanced purchase handlers for ViewPurchaseModal
   const handleEditPurchase = (purchaseOrId: number | { id: number }) => {
     const id = typeof purchaseOrId === "number" ? purchaseOrId : purchaseOrId?.id
     if (!id) return
     setViewPurchaseId(null)
-    setEditPurchaseId(id)
+    setTimeout(() => {
+      setEditPurchaseId(id)
+    }, 50)
   }
 
   const handleDeletePurchase = async (purchaseId: number) => {

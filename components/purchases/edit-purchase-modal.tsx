@@ -92,7 +92,7 @@ export default function EditPurchaseModal({
   
   // Calculate totals synchronously during render to avoid double-renders and blinking inputs
   const subtotal = useMemo(() => products.reduce((sum, product) => sum + (product.quantity * product.price), 0), [products])
-  const taxAmount = useMemo(() => products.reduce((sum, product) => sum + product.taxAmount, 0), [products])
+  const taxAmount = useMemo(() => products.reduce((sum, product) => sum + (Number(product.taxAmount) || 0), 0), [products])
   const autoCourierCharge = useMemo(
     () => calculatePurchaseCourierCharge(subtotal, courierChargePercentage),
     [subtotal, courierChargePercentage]
@@ -159,7 +159,13 @@ export default function EditPurchaseModal({
 
   // Optimized purchase details fetching with duplicate request prevention
   const fetchPurchaseDetails = useCallback(async () => {
-    if (!purchaseId || !isOpen || isLoadingRef.current || lastPurchaseIdRef.current === purchaseId) {
+    if (!isOpen) return
+    if (!purchaseId) {
+      setIsLoading(false)
+      return
+    }
+    if (isLoadingRef.current || lastPurchaseIdRef.current === purchaseId) {
+      setIsLoading(false)
       return
     }
 
@@ -254,6 +260,15 @@ export default function EditPurchaseModal({
       isLoadingRef.current = false
     }
   }, [purchaseId, isOpen, deviceId, toast])
+
+  useEffect(() => {
+    if (isOpen && purchaseId) {
+      fetchPurchaseDetails()
+    } else if (!isOpen) {
+      lastPurchaseIdRef.current = null
+      isLoadingRef.current = false
+    }
+  }, [isOpen, purchaseId, fetchPurchaseDetails])
 
   // Form validation
   const validateForm = useCallback(() => {
@@ -407,6 +422,11 @@ export default function EditPurchaseModal({
     _stock?: number,
     productObj?: any,
   ) => {
+    const existingRow = products.find((p) => p.id === id)
+    if (existingRow && existingRow.productId === productId) {
+      updateProductRow(id, { productName })
+      return
+    }
     const priceToUse = wholesalePrice || price
     const defaultTaxPercentage = productObj?.tax_percentage || 0
     updateProductRow(id, {
@@ -472,7 +492,7 @@ export default function EditPurchaseModal({
 
   return (
     <>
-      <Dialog open={isOpen} onOpenChange={() => {}}>
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !isSubmitting) onClose() }}>
         <DialogContent className="max-w-5xl max-h-[95vh] overflow-hidden p-0 bg-white border-gray-200 [&>button]:hidden">
           {/* Header */}
           <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white p-4">
@@ -659,7 +679,7 @@ export default function EditPurchaseModal({
                         <div className="flex justify-between text-gray-600">
                           <span>Tax:</span>
                           <span>
-                            {localCurrency} {taxAmount.toFixed(2)}
+                            {localCurrency} {Number(taxAmount || 0).toFixed(2)}
                           </span>
                         </div>
                         <div className="flex justify-between items-center text-sm">
@@ -813,6 +833,8 @@ export default function EditPurchaseModal({
                             userId={userId}
                             usePriceType="wholesale"
                             allowServices={false}
+                            initialProductName={product.productName}
+                            skipInitialOnChange={true}
                           />
                         </div>
                         <div className="min-w-0">
@@ -857,10 +879,10 @@ export default function EditPurchaseModal({
                           />
                         </div>
                         <div className="min-w-0 text-sm text-gray-600 truncate">
-                          {localCurrency} {product.taxAmount.toFixed(2)}
+                          {localCurrency} {Number(product.taxAmount || 0).toFixed(2)}
                         </div>
                         <div className="min-w-0 font-medium text-gray-900 truncate">
-                          {localCurrency} {product.lineTotal.toFixed(2)}
+                          {localCurrency} {Number(product.lineTotal || 0).toFixed(2)}
                         </div>
                         <div className="w-8 shrink-0 flex justify-center">
                           <Button
@@ -879,7 +901,7 @@ export default function EditPurchaseModal({
                         <div className="grid grid-cols-[38fr_62fr] gap-2 px-2 py-1 text-xs bg-purple-50 text-purple-900 border-b border-gray-200">
                           <div></div>
                           <div className="flex gap-4 items-center">
-                            <span>Original: {localCurrency} {product.lineTotal.toFixed(2)}</span>
+                            <span>Original: {localCurrency} {Number(product.lineTotal || 0).toFixed(2)}</span>
                             <span>Allocation: {allocationMap.get(product.id)!.allocationPercentage.toFixed(2)}%</span>
                             <span>Courier: {localCurrency} {allocationMap.get(product.id)!.allocatedCourier.toFixed(2)}</span>
                             <span className="font-semibold">Final Cost: {localCurrency} {allocationMap.get(product.id)!.finalCost.toFixed(2)}</span>

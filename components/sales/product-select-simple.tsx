@@ -36,6 +36,7 @@ interface ProductSelectSimpleProps {
   hideServiceIcon?: boolean
   initialProductName?: string
   autoOpen?: boolean
+  skipInitialOnChange?: boolean
 }
 
 // Helper: truncate names
@@ -77,6 +78,7 @@ function ProductSelectSimple({
   hideServiceIcon = false,
   initialProductName,
   autoOpen = false,
+  skipInitialOnChange = false,
 }: ProductSelectSimpleProps) {
   const deviceId = useSelector(selectDeviceId)
   const effectiveUserId = (userId && userId !== 1) ? userId : (deviceId || userId || 1)
@@ -228,8 +230,10 @@ function ProductSelectSimple({
         setSelectedProduct(product)
         
         // Also update the parent with the correct product details
-        const finalPrice = usePriceType === "wholesale" && product.wholesale_price ? product.wholesale_price : (product.mrp || product.price || product.msp || 0)
-        onChange(Number(product.id), String(product.name), Number(finalPrice), product.wholesale_price != null ? Number(product.wholesale_price) : undefined, product.stock != null ? Number(product.stock) : undefined, product)
+        if (!skipInitialOnChange) {
+          const finalPrice = usePriceType === "wholesale" && product.wholesale_price ? product.wholesale_price : (product.mrp || product.price || product.msp || 0)
+          onChange(Number(product.id), String(product.name), Number(finalPrice), product.wholesale_price != null ? Number(product.wholesale_price) : undefined, product.stock != null ? Number(product.stock) : undefined, product)
+        }
       }
     } catch (error) {
       console.error("Error fetching selected product:", error)

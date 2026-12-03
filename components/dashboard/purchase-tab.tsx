@@ -234,6 +234,16 @@ export default function PurchaseTab({ userId, mode = "entry" }: PurchaseTabProps
   }, [mode])
 
   useEffect(() => {
+    const editIdParam = searchParams.get("editPurchaseId")
+    if (editIdParam) {
+      const editId = Number(editIdParam)
+      if (editId > 0 && editingPurchaseId !== editId) {
+        loadPurchaseForEdit(editId)
+      }
+    }
+  }, [searchParams])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedPurchaseSearch(purchaseSearch), 400)
     return () => window.clearTimeout(timer)
   }, [purchaseSearch])
