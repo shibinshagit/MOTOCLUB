@@ -499,7 +499,7 @@ export async function createJobCard(input: JobCardInput) {
 
     // Sync accounting: only record transaction if money was actually received (> 0)
     try {
-      const isCourier = (input.typeOfSale || "").toLowerCase().trim() === "courier" || finalCourierExtra > 0
+      const isCourier = ["pre delivery", "cash on delivery"].includes((input.typeOfSale || "").toLowerCase().trim()) || finalCourierExtra > 0
       const fulfillmentType = isCourier ? "ship" : "pickup"
 
       if (finalReceived > 0) {
@@ -710,7 +710,7 @@ export async function updateJobCard(id: number, input: any) {
           courier_paid_extra = ${input.courierPaidExtra || 0},
           balance_amount = ${balanceAmount},
           fulfillment_type = CASE 
-            WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) = 'courier' THEN 'ship'
+            WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) IN ('pre delivery', 'cash on delivery') THEN 'ship'
             WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) = 'walk in' THEN 'pickup'
             ELSE COALESCE(fulfillment_type, 'pickup')
           END,
@@ -751,7 +751,7 @@ export async function updateJobCard(id: number, input: any) {
           courier_paid_extra = ${input.courierPaidExtra || 0},
           balance_amount = ${balanceAmount},
           fulfillment_type = CASE 
-            WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) = 'courier' THEN 'ship'
+            WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) IN ('pre delivery', 'cash on delivery') THEN 'ship'
             WHEN LOWER(TRIM(COALESCE(${input.typeOfSale || null}, type_of_sale, ''))) = 'walk in' THEN 'pickup'
             ELSE COALESCE(fulfillment_type, 'pickup')
           END,
@@ -864,7 +864,7 @@ export async function updateJobCard(id: number, input: any) {
     // Directly re-sync transaction entries to reflect updated values without adding extra adjustment rows
     try {
       const isCourier =
-        ((input.typeOfSale || existingSale[0]?.type_of_sale || "").toLowerCase().trim() === "courier") ||
+        (["pre delivery", "cash on delivery"].includes((input.typeOfSale || existingSale[0]?.type_of_sale || "").toLowerCase().trim())) ||
         (Number(input.courierPaidExtra != null ? input.courierPaidExtra : (existingSale[0]?.courier_paid_extra || 0)) > 0)
       const fulfillmentType = isCourier ? "ship" : "pickup"
       const courierPaidExtra = Number(input.courierPaidExtra != null ? input.courierPaidExtra : (existingSale[0]?.courier_paid_extra || 0))
@@ -1367,7 +1367,7 @@ export async function markJobCardPaid(saleId: number, deviceId: number) {
         const courierPaidExtra = Number(saleDetails.courier_paid_extra || 0)
         const itemsSubtotal = Math.max(0, totalAmount - courierPaidExtra)
         const isCourier =
-          ((saleDetails.type_of_sale || "").toLowerCase().trim() === "courier") ||
+          (["pre delivery", "cash on delivery"].includes((saleDetails.type_of_sale || "").toLowerCase().trim())) ||
           (saleDetails.fulfillment_type === "ship") ||
           (courierPaidExtra > 0)
         const fulfillmentType = isCourier ? "ship" : "pickup"

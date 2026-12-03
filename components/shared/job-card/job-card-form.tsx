@@ -631,7 +631,7 @@ export function JobCardForm({
         customerPhone,
         customerId,
         typeOfSale,
-        fulfillmentType: (typeOfSale || "").toLowerCase().trim() === "courier" ? ("ship" as const) : ("pickup" as const),
+        fulfillmentType: ["pre delivery", "cash on delivery"].includes((typeOfSale || "").toLowerCase().trim()) ? ("ship" as const) : ("pickup" as const),
         paymentStatus: paymentStatus || "Pending",
         paymentMethod: paymentMethod || payments[0]?.paymentMethod || "UPI",
         payments: payments.map(p => ({
@@ -862,9 +862,15 @@ export function JobCardForm({
                   </Label>
                 </div>
                 <div className="flex items-center space-x-2 cursor-pointer">
-                  <RadioGroupItem value="courier" id="customer-type-courier" />
-                  <Label htmlFor="customer-type-courier" className="text-sm font-medium text-gray-800 cursor-pointer">
-                    Courier
+                  <RadioGroupItem value="pre delivery" id="customer-type-pre-delivery" />
+                  <Label htmlFor="customer-type-pre-delivery" className="text-sm font-medium text-gray-800 cursor-pointer">
+                    Pre Delivery
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2 cursor-pointer">
+                  <RadioGroupItem value="cash on delivery" id="customer-type-cod" />
+                  <Label htmlFor="customer-type-cod" className="text-sm font-medium text-gray-800 cursor-pointer">
+                    Cash On Delivery
                   </Label>
                 </div>
               </RadioGroup>

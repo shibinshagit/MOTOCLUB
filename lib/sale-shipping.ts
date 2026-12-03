@@ -210,7 +210,7 @@ export function mapSaleShippingFromRecord(record: Record<string, unknown>): Sale
   const isJobCard = record.sale_type === "job_card" || String(record.tracking_id || "").startsWith("JC-") || String(record.tracking_id || "").startsWith("DOD")
   const typeOfSale = String(record.type_of_sale || "").trim().toLowerCase()
   const isWalkIn = typeOfSale === "walk in"
-  const isCourier = typeOfSale === "courier"
+  const isCourier = typeOfSale === "pre delivery" || typeOfSale === "cash on delivery"
   const hasCourier = Number(record.courier_paid_extra) > 0 || isCourier
   const mappedFulfillment = record.fulfillment_type as FulfillmentType
 

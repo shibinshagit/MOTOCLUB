@@ -1111,7 +1111,7 @@ export async function getPendingCourierSales(deviceId: number) {
       WHERE s.device_id = ${deviceId}
         AND COALESCE(s.status, '') NOT IN ('Cancelled', 'Returned')
         AND (
-          LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+          LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
           OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
           OR LOWER(TRIM(COALESCE(s.delivery_status, ''))) IN ('direct', 'shipped', 'shipping', 'sent', 'packed', 'courier')
           OR COALESCE(s.courier_paid_extra, 0) > 0

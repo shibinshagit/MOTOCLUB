@@ -733,7 +733,7 @@ export interface GetPaginatedSalesOptions {
   dateFrom?: string
   dateTo?: string
   typeFilter?: "all" | "normal" | "job_card"
-  typeOfSaleFilter?: "all" | "walk in" | "courier" | "pending_payments"
+  typeOfSaleFilter?: "all" | "walk in" | "pre delivery" | "cash on delivery" | "pending_payments"
   cardFilter?: "all" | "today" | "pending" | "critical" | "direct"
   searchTerm?: string
   onlyPosUpdated?: boolean
@@ -936,7 +936,8 @@ export async function getPaginatedUserSales(deviceId: number, options: GetPagina
           AND (
             ${typeOfSaleFilter} = 'all'
             OR (${typeOfSaleFilter} = 'walk in' AND LOWER(COALESCE(s.type_of_sale, 'walk in')) = 'walk in')
-            OR (${typeOfSaleFilter} = 'courier' AND LOWER(COALESCE(s.type_of_sale, '')) = 'courier')
+            OR (${typeOfSaleFilter} = 'pre delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'pre delivery')
+            OR (${typeOfSaleFilter} = 'cash on delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'cash on delivery')
             OR (
               ${typeOfSaleFilter} = 'pending_payments'
               AND (
@@ -996,7 +997,7 @@ export async function getPaginatedUserSales(deviceId: number, options: GetPagina
                 OR (
                   (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                   AND (
-                    LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                    LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                     OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                     OR COALESCE(s.courier_paid_extra, 0) > 0
                   )
@@ -1129,7 +1130,8 @@ export async function getPaginatedUserSales(deviceId: number, options: GetPagina
           AND (
             ${typeOfSaleFilter} = 'all'
             OR (${typeOfSaleFilter} = 'walk in' AND LOWER(COALESCE(s.type_of_sale, 'walk in')) = 'walk in')
-            OR (${typeOfSaleFilter} = 'courier' AND LOWER(COALESCE(s.type_of_sale, '')) = 'courier')
+            OR (${typeOfSaleFilter} = 'pre delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'pre delivery')
+            OR (${typeOfSaleFilter} = 'cash on delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'cash on delivery')
             OR (
               ${typeOfSaleFilter} = 'pending_payments'
               AND (
@@ -1189,7 +1191,7 @@ export async function getPaginatedUserSales(deviceId: number, options: GetPagina
                 OR (
                   (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                   AND (
-                    LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                    LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                     OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                     OR COALESCE(s.courier_paid_extra, 0) > 0
                   )
@@ -1489,7 +1491,7 @@ export async function getSalesSummaryCards(
     dateFrom?: string
     dateTo?: string
     typeFilter?: string
-    typeOfSaleFilter?: "all" | "walk in" | "courier" | "pending_payments"
+    typeOfSaleFilter?: "all" | "walk in" | "pre delivery" | "cash on delivery" | "pending_payments"
     searchTerm?: string
     onlyPosUpdated?: boolean
     excludePendingAndPickup?: boolean
@@ -1606,7 +1608,7 @@ export async function getSalesSummaryCards(
                   OR (
                     (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                     AND (
-                      LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                      LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                       OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                       OR COALESCE(s.courier_paid_extra, 0) > 0
                     )
@@ -1680,7 +1682,7 @@ export async function getSalesSummaryCards(
                   OR (
                     (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                     AND (
-                      LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                      LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                       OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                       OR COALESCE(s.courier_paid_extra, 0) > 0
                     )
@@ -1721,7 +1723,7 @@ export async function getSalesSummaryCards(
                   OR (
                     (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                     AND (
-                      LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                      LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                       OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                       OR COALESCE(s.courier_paid_extra, 0) > 0
                     )
@@ -1774,7 +1776,7 @@ export async function getSalesSummaryCards(
                     OR (
                       (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                       AND (
-                        LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                        LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                         OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                         OR COALESCE(s.courier_paid_extra, 0) > 0
                       )
@@ -1827,7 +1829,7 @@ export async function getSalesSummaryCards(
                     OR (
                       (s.sale_type = 'job_card' OR s.tracking_id LIKE 'JC-%' OR s.tracking_id LIKE 'DOD%')
                       AND (
-                        LOWER(COALESCE(s.type_of_sale, '')) = 'courier'
+                        LOWER(COALESCE(s.type_of_sale, '')) IN ('pre delivery', 'cash on delivery')
                         OR LOWER(COALESCE(s.fulfillment_type, '')) = 'ship'
                         OR COALESCE(s.courier_paid_extra, 0) > 0
                       )
@@ -1932,7 +1934,8 @@ export async function getSalesSummaryCards(
           AND (
             ${typeOfSaleFilter} = 'all'
             OR (${typeOfSaleFilter} = 'walk in' AND LOWER(COALESCE(s.type_of_sale, 'walk in')) = 'walk in')
-            OR (${typeOfSaleFilter} = 'courier' AND LOWER(COALESCE(s.type_of_sale, '')) = 'courier')
+            OR (${typeOfSaleFilter} = 'pre delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'pre delivery')
+            OR (${typeOfSaleFilter} = 'cash on delivery' AND LOWER(COALESCE(s.type_of_sale, '')) = 'cash on delivery')
             OR (
               ${typeOfSaleFilter} = 'pending_payments'
               AND (
