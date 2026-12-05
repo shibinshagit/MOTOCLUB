@@ -1340,7 +1340,11 @@ export async function updatePurchase(formData: FormData) {
           // Resolve Batch: reuse existing batch for this purchase item/product to avoid duplicate batches
           if (batchId) {
             const existingBatch = await tx`
-              SELECT id FROM product_batches WHERE id = ${batchId} AND purchase_id = ${purchaseId}
+              SELECT id FROM product_batches
+              WHERE id = ${batchId}
+                AND purchase_id = ${purchaseId}
+                AND product_id = ${item.product_id}
+                AND product_variant_id = ${variantId}
             `;
             if (existingBatch.length === 0) batchId = null;
           }
