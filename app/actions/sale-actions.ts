@@ -5124,9 +5124,9 @@ export async function moveSaleToDirectPurchase(input: MoveSaleToDirectPurchaseIn
         totalTax += taxAmt
       }
       const discount = Math.max(0, Number(input.discount) || 0)
-      const purchaseTotal = Math.max(0, Math.round((subtotal + totalTax - discount) * 100) / 100)
       const courierCharge = Math.max(0, Number(input.courierCharge) || 0)
       const courierPct = Math.max(0, Number(input.courierChargePercentage) || 0)
+      const purchaseTotal = Math.max(0, Math.round((subtotal + totalTax + courierCharge - discount) * 100) / 100)
 
       let status = (input.paymentStatus || "").toLowerCase() === "paid" ? "Paid" : "Credit"
       const purchaseStatus = (input.purchaseStatus || "").toLowerCase() === "delivered" ? "Delivered" : "Ordered"
@@ -5279,7 +5279,7 @@ export async function moveSaleToDirectPurchase(input: MoveSaleToDirectPurchaseIn
           status: sale.payment_status || "Pending",
           fulfillmentType: "direct",
           courierPaidExtra: Number(sale.courier_paid_extra) || 0,
-          expenseCourier: courierCharge,
+          expenseCourier: 0,
           expensePacking: Number(sale.expense_packing) || 0,
           receivedAmount: Number(sale.received_amount) || 0,
           totalAmount: Number(sale.total_amount) || 0,
