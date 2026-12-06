@@ -80,6 +80,7 @@ export default function RoleFinancialDashboardShell({
         <AdminDashboardView
           deviceId={deviceId}
           title="Admin Financial Dashboard"
+          hideLockAndAdminBadge
         />
       </main>
     </div>
