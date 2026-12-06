@@ -28,6 +28,19 @@ export default function LoginForm() {
   const isDeactivated = searchParams.get("deactivated") === "true" || searchParams.get("restricted") === "true"
 
   useEffect(() => {
+    if (searchParams.get("session_expired") === "true") {
+      dispatch(clearDeviceData())
+      dispatch(clearStaff())
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("deviceState")
+        if (device.id) {
+          localStorage.removeItem(`staff_session_device_${device.id}`)
+        }
+        window.history.replaceState({}, "", "/")
+      }
+      return
+    }
+
     // If kicked out due to deactivation, immediately wipe all stored sessions and stop
     if (isDeactivated) {
       dispatch(clearDeviceData())
@@ -55,7 +68,7 @@ export default function LoginForm() {
       const userRole = device.user?.role?.toUpperCase() || ""
 
       // For staff, partner, purchase manager, and logistics, verify active status in database before redirecting!
-      if (device.user?.id && ["STAFF", "PARTNER", "PURCHASE_MANAGER", "LOGISTICS"].includes(userRole)) {
+      if (device.user?.id && ["STAFF", "PARTNER", "PURCHASE_MANAGER", "LOGISTICS", "VIEWER", "ANALYTICS"].includes(userRole)) {
         if (userRole !== "PARTNER" && typeof window !== "undefined") {
           const sessionKey = `staff_session_device_${device.id}`
           if (!localStorage.getItem(sessionKey)) {
@@ -96,6 +109,10 @@ export default function LoginForm() {
         router.replace("/purchase-manager/dashboard")
       } else if (userRole === "LOGISTICS") {
         router.replace("/logistics/dashboard")
+      } else if (userRole === "VIEWER") {
+        router.replace("/viewer/dashboard")
+      } else if (userRole === "ANALYTICS") {
+        router.replace("/analytics/dashboard")
       } else {
         router.replace("/dashboard")
       }

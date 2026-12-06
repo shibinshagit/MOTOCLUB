@@ -18,12 +18,14 @@ async function generatePasswordHash(password: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-function normalizeStaffRole(role?: string): "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" {
+function normalizeStaffRole(role?: string): "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics" {
   if (role === "admin") return "admin"
   if (role === "partner") return "partner"
   if (role === "purchase_manager") return "purchase_manager"
   if (role === "logistics") return "logistics"
   if (role === "media_manager") return "media_manager"
+  if (role === "viewer") return "viewer"
+  if (role === "analytics") return "analytics"
   return "staff"
 }
 
@@ -32,19 +34,19 @@ function normalizeRestrictedPages(pages?: StaffPageId[]): StaffPageId[] {
 }
 
 function normalizeRestrictedValues(
-  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager",
+  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics",
   values?: StaffValueRestriction[],
 ): StaffValueRestriction[] {
-  if (role === "admin" || role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager") return []
+  if (role === "admin" || role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager" || role === "viewer" || role === "analytics") return []
   const parsed = parseStringArray<StaffValueRestriction>(values)
   return parsed.length > 0 ? parsed : [...DEFAULT_STAFF_VALUE_RESTRICTIONS]
 }
 
 function normalizeRestrictedValuesForUpdate(
-  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager",
+  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics",
   values?: StaffValueRestriction[],
 ): StaffValueRestriction[] {
-  if (role === "admin" || role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager") return []
+  if (role === "admin" || role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager" || role === "viewer" || role === "analytics") return []
   return parseStringArray<StaffValueRestriction>(values)
 }
 
@@ -113,7 +115,7 @@ export async function updateStaff(
     name: string
     phone: string
     email?: string
-    role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "media_manager"
+    role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics" | "viewer" | "analytics"
     restrictedPages?: StaffPageId[]
     restrictedValues?: StaffValueRestriction[]
     position: string
@@ -260,7 +262,7 @@ export async function addStaff(staffData: {
   name: string
   phone: string
   email?: string
-  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager"
+  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
   restrictedPages?: StaffPageId[]
   restrictedValues?: StaffValueRestriction[]
   position: string

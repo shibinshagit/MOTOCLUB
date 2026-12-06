@@ -374,7 +374,7 @@ export function StaffProfileModal({
                         : "border-blue-300 bg-blue-100 text-blue-800 font-semibold"
                     }
                   >
-                    {staffMember.role === "purchase_manager" ? "Purchase Manager" : staffMember.role === "logistics" ? "Logistics" : staffMember.role === "media_manager" ? "Media Manager" : staffMember.role || "Staff"}
+                    {staffMember.role === "purchase_manager" ? "Purchase Manager" : staffMember.role === "logistics" ? "Logistics" : staffMember.role === "media_manager" ? "Media Manager" : staffMember.role === "viewer" ? "Viewer" : staffMember.role === "analytics" ? "Analytics" : staffMember.role || "Staff"}
                   </Badge>
                   {staffMember.status && (
                     <Badge

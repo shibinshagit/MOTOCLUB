@@ -136,6 +136,14 @@ export async function middleware(request: NextRequest) {
         if (role === "media_manager") {
           return NextResponse.redirect(new URL("/media-manager/dashboard", request.url))
         }
+
+        if (role === "viewer") {
+          return NextResponse.redirect(new URL("/viewer/dashboard", request.url))
+        }
+
+        if (role === "analytics") {
+          return NextResponse.redirect(new URL("/analytics/dashboard", request.url))
+        }
       } catch {
         // Token invalid/expired — let client-side handle it
       }

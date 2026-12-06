@@ -32,7 +32,7 @@ type StaffMember = {
   name: string
   phone: string
   email?: string
-  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager"
+  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
   restricted_pages?: StaffPageId[] | string[] | null
   restricted_values?: StaffValueRestriction[] | string[] | null
   position: string
@@ -52,7 +52,7 @@ type StaffFormState = {
   name: string
   phone: string
   email: string
-  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager"
+  role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
   restrictedPages: StaffPageId[]
   restrictedValues: StaffValueRestriction[]
   position: string
@@ -202,10 +202,10 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
       name: member.name || "",
       phone: member.phone || "",
       email: member.email || "",
-      role: member.role === "partner" ? "partner" : member.role === "admin" ? "admin" : member.role === "purchase_manager" ? "purchase_manager" : member.role === "logistics" ? "logistics" : member.role === "media_manager" ? "media_manager" : "staff",
-      restrictedPages: (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager") ? [] : parseStringArray<StaffPageId>(member.restricted_pages),
+      role: member.role === "partner" ? "partner" : member.role === "admin" ? "admin" : member.role === "purchase_manager" ? "purchase_manager" : member.role === "logistics" ? "logistics" : member.role === "media_manager" ? "media_manager" : member.role === "viewer" ? "viewer" : member.role === "analytics" ? "analytics" : "staff",
+      restrictedPages: (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager" || member.role === "viewer" || member.role === "analytics") ? [] : parseStringArray<StaffPageId>(member.restricted_pages),
       restrictedValues:
-        (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager")
+        (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager" || member.role === "viewer" || member.role === "analytics")
           ? []
           : parseStringArray<StaffValueRestriction>(member.restricted_values),
       position: member.position || "",
@@ -408,7 +408,7 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
                                   : "border-gray-200 bg-white text-gray-600"
                       }
                     >
-                      {member.role === "partner" ? "Partner" : member.role === "admin" ? "Admin" : member.role === "purchase_manager" ? "Purchase Manager" : member.role === "logistics" ? "Logistics" : member.role === "media_manager" ? "Media Manager" : "Normal Staff"}
+                      {member.role === "partner" ? "Partner" : member.role === "admin" ? "Admin" : member.role === "purchase_manager" ? "Purchase Manager" : member.role === "logistics" ? "Logistics" : member.role === "media_manager" ? "Media Manager" : member.role === "viewer" ? "Viewer" : member.role === "analytics" ? "Analytics" : "Normal Staff"}
                     </Badge>
                     {member.is_active && (
                       <Badge variant="outline" className="border-green-200 bg-green-50 text-green-700">
@@ -511,13 +511,13 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
               <select
                 value={form.role}
                 onChange={(e) => {
-                  const role = e.target.value as "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager"
+                  const role = e.target.value as "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
                   setForm((prev) => ({
                     ...prev,
                     role,
-                    restrictedPages: (role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager") ? [] : prev.restrictedPages,
+                    restrictedPages: (role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager" || role === "viewer" || role === "analytics") ? [] : prev.restrictedPages,
                     restrictedValues:
-                      (role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager")
+                      (role === "partner" || role === "purchase_manager" || role === "logistics" || role === "media_manager" || role === "viewer" || role === "analytics")
                         ? []
                         : prev.restrictedValues.length > 0 || editingStaff
                           ? prev.restrictedValues
@@ -532,6 +532,8 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
                 <option value="purchase_manager">Purchase Manager</option>
                 <option value="logistics">Logistics</option>
                 <option value="media_manager">Media Manager</option>
+                <option value="viewer">Viewer</option>
+                <option value="analytics">Analytics</option>
               </select>
             </div>
             <div>
