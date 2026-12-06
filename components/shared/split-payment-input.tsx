@@ -13,7 +13,6 @@ export const PAYMENT_METHOD_OPTIONS = [
   { value: "Card", label: "Card" },
   { value: "Bank Transfer", label: "Bank Transfer" },
   { value: "Cheque", label: "Cheque" },
-  { value: "COD", label: "Cash on Delivery (COD)" },
   { value: "Staff Account", label: "Staff Account / Purchase" },
 ]
 
@@ -497,7 +496,7 @@ export function SplitPaymentInput({
               <option value="Pending">Pending</option>
               <option value="Credit">Credit</option>
               <option value="Partial">Partial</option>
-              <option value="COD">COD</option>
+              {paymentStatus === "COD" && <option value="COD">COD</option>}
               <option value="Paid">Paid</option>
             </select>
           ) : (

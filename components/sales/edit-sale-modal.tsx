@@ -1203,7 +1203,7 @@ export default function EditSaleModal({ isOpen, onClose, saleId, userId, company
                                 <SelectItem value="Credit">Credit</SelectItem>
                                 <SelectItem value="Partial">Partial</SelectItem>
                                 <SelectItem value="Paid">Paid</SelectItem>
-                                <SelectItem value="COD">COD</SelectItem>
+                                {paymentStatus === "COD" && <SelectItem value="COD">COD</SelectItem>}
                               </SelectContent>
                             </Select>
                           </div>
@@ -1317,12 +1317,14 @@ export default function EditSaleModal({ isOpen, onClose, saleId, userId, company
                                 Bank Transfer
                               </Label>
                             </div>
-                            <div className="flex items-center space-x-2 bg-white p-2 rounded-md border border-gray-200">
-                              <RadioGroupItem value="COD" id="cod" />
-                              <Label htmlFor="cod" className="cursor-pointer text-gray-700 text-sm">
-                                COD
-                              </Label>
-                            </div>
+                            {paymentMethod === "COD" && (
+                              <div className="flex items-center space-x-2 bg-white p-2 rounded-md border border-gray-200">
+                                <RadioGroupItem value="COD" id="cod" />
+                                <Label htmlFor="cod" className="cursor-pointer text-gray-700 text-sm">
+                                  COD
+                                </Label>
+                              </div>
+                            )}
                           </RadioGroup>
                           
                           {paymentMethod === "COD" && (
