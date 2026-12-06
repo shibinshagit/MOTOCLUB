@@ -42,7 +42,7 @@ export const STAFF_VALUE_OPTIONS: { id: StaffValueRestriction; label: string }[]
 export const DEFAULT_STAFF_VALUE_RESTRICTIONS: StaffValueRestriction[] = ["cogs", "stock_count"]
 
 export type StaffRestrictionSource = {
-  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | string | null
+  role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics" | string | null
   restricted_pages?: StaffPageId[] | string[] | null
   restricted_values?: StaffValueRestriction[] | string[] | null
 }

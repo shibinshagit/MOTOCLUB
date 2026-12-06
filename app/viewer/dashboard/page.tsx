@@ -1,0 +1,19 @@
+import { redirect } from "next/navigation"
+import { getStaffSession } from "@/lib/staff-session"
+import RoleFinancialDashboardShell from "@/components/admin/dashboard/role-financial-dashboard-shell"
+
+export default async function ViewerDashboardPage() {
+  const session = await getStaffSession()
+
+  if (!session || session.role !== "viewer") {
+    redirect("/?session_expired=true")
+  }
+
+  return (
+    <RoleFinancialDashboardShell
+      deviceId={session.deviceId}
+      staffName={session.staffName || "Viewer"}
+      roleLabel="Viewer"
+    />
+  )
+}

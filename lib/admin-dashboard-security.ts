@@ -47,8 +47,8 @@ export async function getAdminActor() {
     // 2. Check Staff Session
     const staffSession = await getStaffSession()
     if (staffSession) {
-      // Strictly verify role is "admin"
-      if (staffSession.role === "admin") {
+      // Strictly verify role is "admin", "viewer", or "analytics"
+      if (staffSession.role === "admin" || staffSession.role === "viewer" || staffSession.role === "analytics") {
         return {
           isAuthorized: true,
           adminRole: "STAFF_ADMIN" as const,
@@ -174,6 +174,11 @@ export async function clearDashboardUnlockedSession() {
  */
 export async function isDashboardUnlockedSession(): Promise<boolean> {
   try {
+    const staffSession = await getStaffSession()
+    if (staffSession?.role === "viewer" || staffSession?.role === "analytics") {
+      return true
+    }
+
     const cookieStore = await cookies()
     const token = cookieStore.get(DASHBOARD_UNLOCK_COOKIE)?.value
     if (!token) return false

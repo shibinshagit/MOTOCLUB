@@ -40,12 +40,14 @@ interface AdminDashboardViewProps {
   deviceId?: number
   companyId?: number
   title?: string
+  hideLockAndAdminBadge?: boolean
 }
 
 export default function AdminDashboardView({
   deviceId = 0,
   companyId = 1,
   title = "Admin Financial Dashboard",
+  hideLockAndAdminBadge = false,
 }: AdminDashboardViewProps) {
   const { toast } = useToast()
   const globalDateRange = useAppSelector(selectDateRange)
@@ -231,10 +233,12 @@ export default function AdminDashboardView({
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               {title}
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 border border-violet-200">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Admin Only
-            </span>
+            {!hideLockAndAdminBadge && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 border border-violet-200">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Admin Only
+              </span>
+            )}
           </div>
           <p className="text-xs text-gray-500 mt-1">
             Real-time financial performance, COGS, margins, comparison charts, and staff activity.
@@ -257,16 +261,18 @@ export default function AdminDashboardView({
                 <span>Refresh</span>
               </Button>
 
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={handleLock}
-                className="h-9 text-xs gap-1.5 bg-red-600 hover:bg-red-700 text-white font-medium"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Lock Dashboard</span>
-              </Button>
+              {!hideLockAndAdminBadge && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleLock}
+                  className="h-9 text-xs gap-1.5 bg-red-600 hover:bg-red-700 text-white font-medium"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Lock Dashboard</span>
+                </Button>
+              )}
             </>
           ) : (
             <Button
