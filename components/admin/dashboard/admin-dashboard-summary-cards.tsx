@@ -36,6 +36,7 @@ interface AdminDashboardSummaryCardsProps {
   onOpenProfitBreakdown?: () => void
   onOpenExpenseBreakdown?: () => void
   onOpenFilteredOrders?: () => void
+  isViewer?: boolean
 }
 
 function formatAmount(value: number, currency: string): string {
@@ -66,6 +67,7 @@ export default function AdminDashboardSummaryCards({
   onOpenProfitBreakdown,
   onOpenExpenseBreakdown,
   onOpenFilteredOrders,
+  isViewer = false,
 }: AdminDashboardSummaryCardsProps) {
   const isFiltered = (cards.totalProfit as any).isFiltered
 
@@ -153,9 +155,16 @@ export default function AdminDashboardSummaryCards({
     },
   ]
 
+  const visibleCardItems = isViewer
+    ? cardItems.filter((item) => item.id === "sales" || item.id === "profit" || item.id === "expenses")
+    : cardItems
+
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-      {cardItems.map((item) => {
+    <div className={cn(
+      "grid grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3",
+      !isViewer && "lg:grid-cols-4 xl:grid-cols-7"
+    )}>
+      {visibleCardItems.map((item) => {
         const isActive = activeMetric === item.id
         const Icon = item.icon
         const isUp = item.metric.isIncrease
@@ -189,7 +198,7 @@ export default function AdminDashboardSummaryCards({
                   <span className="text-[11px] sm:text-xs font-medium text-gray-500 truncate">
                     {item.label}
                   </span>
-                  {item.id === "profit" && onOpenProfitBreakdown ? (
+                  {!isViewer && item.id === "profit" && onOpenProfitBreakdown ? (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -213,7 +222,7 @@ export default function AdminDashboardSummaryCards({
                     >
                       <Info className="h-3 w-3" />
                     </button>
-                  ) : isBreakdownEligible && onOpenBreakdown ? (
+                  ) : !isViewer && isBreakdownEligible && onOpenBreakdown ? (
                     <button
                       type="button"
                       onClick={(e) => {

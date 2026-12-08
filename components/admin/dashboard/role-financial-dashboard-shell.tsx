@@ -19,7 +19,9 @@ interface RoleFinancialDashboardShellProps {
 
 export default function RoleFinancialDashboardShell({
   deviceId,
+  roleLabel,
 }: RoleFinancialDashboardShellProps) {
+  const isViewer = roleLabel.toLowerCase() === "viewer"
   const router = useRouter()
   const dispatch = useAppDispatch()
   const device = useAppSelector(selectDevice)
@@ -79,8 +81,10 @@ export default function RoleFinancialDashboardShell({
       <main className="flex-1 container mx-auto px-4 py-6">
         <AdminDashboardView
           deviceId={deviceId}
-          title="Admin Financial Dashboard"
+          title="Financial Dashboard"
           hideLockAndAdminBadge
+          isViewer={isViewer}
+          roleLabel={roleLabel}
         />
       </main>
     </div>
