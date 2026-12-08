@@ -41,13 +41,17 @@ interface AdminDashboardViewProps {
   companyId?: number
   title?: string
   hideLockAndAdminBadge?: boolean
+  isViewer?: boolean
+  roleLabel?: string
 }
 
 export default function AdminDashboardView({
   deviceId = 0,
   companyId = 1,
-  title = "Admin Financial Dashboard",
+  title = "Financial Dashboard",
   hideLockAndAdminBadge = false,
+  isViewer = false,
+  roleLabel,
 }: AdminDashboardViewProps) {
   const { toast } = useToast()
   const globalDateRange = useAppSelector(selectDateRange)
@@ -218,7 +222,9 @@ export default function AdminDashboardView({
       <div className="flex h-96 items-center justify-center">
         <div className="text-center space-y-3">
           <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto" />
-          <p className="text-xs text-gray-500 font-medium">Verifying admin credentials...</p>
+          <p className="text-xs text-gray-500 font-medium">
+            {`Verifying ${roleLabel ? roleLabel.toLowerCase() : "admin"} credentials...`}
+          </p>
         </div>
       </div>
     )
@@ -240,9 +246,11 @@ export default function AdminDashboardView({
               </span>
             )}
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Real-time financial performance, COGS, margins, comparison charts, and staff activity.
-          </p>
+          {!isViewer && (
+            <p className="text-xs text-gray-500 mt-1">
+              Real-time financial performance, COGS, margins, comparison charts, and staff activity.
+            </p>
+          )}
         </div>
 
         {/* Header Actions */}
@@ -403,6 +411,7 @@ export default function AdminDashboardView({
                 onOpenProfitBreakdown={() => setIsProfitModalOpen(true)}
                 onOpenExpenseBreakdown={() => setIsExpenseModalOpen(true)}
                 onOpenFilteredOrders={() => setIsFilteredOrdersModalOpen(true)}
+                isViewer={isViewer}
               />
 
               {/* Main Dual-Series Comparison Graph */}
@@ -415,7 +424,9 @@ export default function AdminDashboardView({
               />
 
               {/* Staff Activity Section */}
-              <AdminDashboardStaffSection data={dashboardData.staffSummary} />
+              {!isViewer && (
+                <AdminDashboardStaffSection data={dashboardData.staffSummary} />
+              )}
 
               {/* Filtered Orders Modal (when clicking Total Orders) */}
               <AdminDashboardFilteredOrdersModal
@@ -475,6 +486,7 @@ export default function AdminDashboardView({
                   paymentMethod: filters.paymentMethod,
                   statusFilter: filters.status,
                 }}
+                isViewer={isViewer}
               />
             </>
           ) : null}

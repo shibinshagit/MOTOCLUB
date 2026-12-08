@@ -43,6 +43,7 @@ interface ExpenseBreakdownModalProps {
     paymentMethod?: string | "all"
     statusFilter?: string | "all"
   }
+  isViewer?: boolean
 }
 
 function formatCurrency(amount: number, currency = "INR"): string {
@@ -79,6 +80,7 @@ export function ExpenseBreakdownModal({
   periodLabel,
   currency = "INR",
   filters = {},
+  isViewer = false,
 }: ExpenseBreakdownModalProps) {
   const [data, setData] = useState<ExpenseBreakdownData | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -321,52 +323,54 @@ export function ExpenseBreakdownModal({
               </div>
 
               {/* Section 2: SHIPPING & COURIER RECONCILIATION */}
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                  <Truck className="h-4 w-4 text-blue-600" />
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Shipping & Courier Accounting
-                  </h4>
+              {!isViewer && (
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                  <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                    <Truck className="h-4 w-4 text-blue-600" />
+                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                      Shipping & Courier Accounting
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-3">
+                      <span className="text-[11px] font-semibold text-emerald-700 block">
+                        Customer Shipping Collected
+                      </span>
+                      <span className="text-base font-bold text-emerald-950 mt-0.5 block">
+                        {formatAmount(data.shippingSummary?.customerShippingCollected || 0)}
+                      </span>
+                      <span className="text-[10px] text-emerald-600 mt-0.5 block font-medium">
+                        Pass-through Revenue (NOT an expense)
+                      </span>
+                    </div>
+
+                    <div className="bg-rose-50/70 border border-rose-200/80 rounded-lg p-3">
+                      <span className="text-[11px] font-semibold text-rose-700 block">
+                        Actual Courier Cost Paid
+                      </span>
+                      <span className="text-base font-bold text-rose-950 mt-0.5 block">
+                        {formatAmount(data.shippingSummary?.actualCourierCost || 0)}
+                      </span>
+                      <span className="text-[10px] text-rose-600 mt-0.5 block font-medium">
+                        Included in Operating Expenses
+                      </span>
+                    </div>
+
+                    <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-lg p-3">
+                      <span className="text-[11px] font-semibold text-indigo-700 block">
+                        Net Shipping Difference
+                      </span>
+                      <span className="text-base font-bold text-indigo-950 mt-0.5 block">
+                        {formatAmount(data.shippingSummary?.netShippingDifference || 0)}
+                      </span>
+                      <span className="text-[10px] text-indigo-600 mt-0.5 block font-medium">
+                        Fulfillment Profit/Margin
+                      </span>
+                    </div>
+                  </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-3">
-                    <span className="text-[11px] font-semibold text-emerald-700 block">
-                      Customer Shipping Collected
-                    </span>
-                    <span className="text-base font-bold text-emerald-950 mt-0.5 block">
-                      {formatAmount(data.shippingSummary?.customerShippingCollected || 0)}
-                    </span>
-                    <span className="text-[10px] text-emerald-600 mt-0.5 block font-medium">
-                      Pass-through Revenue (NOT an expense)
-                    </span>
-                  </div>
-
-                  <div className="bg-rose-50/70 border border-rose-200/80 rounded-lg p-3">
-                    <span className="text-[11px] font-semibold text-rose-700 block">
-                      Actual Courier Cost Paid
-                    </span>
-                    <span className="text-base font-bold text-rose-950 mt-0.5 block">
-                      {formatAmount(data.shippingSummary?.actualCourierCost || 0)}
-                    </span>
-                    <span className="text-[10px] text-rose-600 mt-0.5 block font-medium">
-                      Included in Operating Expenses
-                    </span>
-                  </div>
-
-                  <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-lg p-3">
-                    <span className="text-[11px] font-semibold text-indigo-700 block">
-                      Net Shipping Difference
-                    </span>
-                    <span className="text-base font-bold text-indigo-950 mt-0.5 block">
-                      {formatAmount(data.shippingSummary?.netShippingDifference || 0)}
-                    </span>
-                    <span className="text-[10px] text-indigo-600 mt-0.5 block font-medium">
-                      Fulfillment Profit/Margin
-                    </span>
-                  </div>
-                </div>
-              </div>
+              )}
 
               {/* Section 3: EXCLUDED / NON-EXPENSE MONEY OUT */}
               <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-4 shadow-sm space-y-3 text-xs">
