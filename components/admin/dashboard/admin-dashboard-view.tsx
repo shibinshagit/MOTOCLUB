@@ -425,7 +425,10 @@ export default function AdminDashboardView({
 
               {/* Staff Activity Section */}
               {!isViewer && (
-                <AdminDashboardStaffSection data={dashboardData.staffSummary} />
+                <AdminDashboardStaffSection
+                  data={dashboardData.staffSummary}
+                  deviceId={deviceId}
+                />
               )}
 
               {/* Filtered Orders Modal (when clicking Total Orders) */}

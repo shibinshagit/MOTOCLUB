@@ -1,13 +1,38 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Users, UserCheck, ShieldCheck, User, Filter } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  Users,
+  UserCheck,
+  ShieldCheck,
+  User,
+  Filter,
+  ShoppingBag,
+  Package,
+  TrendingUp,
+  Truck,
+  Loader2,
+} from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import type { StaffSummaryData } from "@/app/actions/admin-dashboard-actions"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog"
+import {
+  getStaffFinancialModalMetrics,
+  type StaffFinancialModalMetrics,
+  type StaffSummaryData,
+} from "@/app/actions/admin-dashboard-actions"
+import { useAppSelector } from "@/store/hooks"
+import { selectDateRange } from "@/store/slices/dateRangeSlice"
+import { formatCurrency } from "@/lib/utils"
 
 interface AdminDashboardStaffSectionProps {
   data: StaffSummaryData
+  deviceId?: number
 }
 
 const ROLE_ORDER: string[] = [
@@ -44,8 +69,20 @@ function formatRoleLabel(role: string): string {
     .join(" ")
 }
 
-export default function AdminDashboardStaffSection({ data }: AdminDashboardStaffSectionProps) {
+type StaffMember = StaffSummaryData["activity"][number]
+
+export default function AdminDashboardStaffSection({
+  data,
+  deviceId,
+}: AdminDashboardStaffSectionProps) {
   const [selectedRole, setSelectedRole] = useState<string>("All")
+  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
+  const [modalMetrics, setModalMetrics] = useState<StaffFinancialModalMetrics | null>(null)
+  const [modalLoading, setModalLoading] = useState(false)
+  const [modalError, setModalError] = useState<string | null>(null)
+  const metricsCacheRef = useRef<Map<string, StaffFinancialModalMetrics>>(new Map())
+
+  const navbarDateRange = useAppSelector(selectDateRange)
 
   const activeStaff = useMemo(
     () => data.activity.filter((member) => member.isActive),
@@ -80,6 +117,51 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
       return a.name.localeCompare(b.name)
     })
   }, [activeStaff, selectedRole])
+
+  useEffect(() => {
+    if (!selectedStaff) return
+
+    const cacheKey = `${selectedStaff.id}-${deviceId ?? 0}-${navbarDateRange.from}-${navbarDateRange.to}`
+    const cached = metricsCacheRef.current.get(cacheKey)
+    if (cached) {
+      setModalMetrics(cached)
+      setModalError(null)
+      setModalLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setModalLoading(true)
+    setModalError(null)
+    setModalMetrics(null)
+
+    getStaffFinancialModalMetrics({
+      staffId: selectedStaff.id,
+      deviceId,
+      startDate: navbarDateRange.from,
+      endDate: navbarDateRange.to,
+    })
+      .then((res) => {
+        if (cancelled) return
+        if (res.success && res.data) {
+          metricsCacheRef.current.set(cacheKey, res.data)
+          setModalMetrics(res.data)
+        } else {
+          setModalError(res.message || "Failed to load staff metrics.")
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        setModalError("Failed to load staff metrics.")
+      })
+      .finally(() => {
+        if (!cancelled) setModalLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [selectedStaff, deviceId, navbarDateRange.from, navbarDateRange.to])
 
   return (
     <div className="space-y-4">
@@ -172,9 +254,18 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
                     const roleLower = roleLabel.toLowerCase()
                     const isAdmin = roleLower === "admin"
                     const isPartner = roleLower === "partner"
+                    const isStaffRole = roleLower === "staff"
 
                     return (
-                      <tr key={member.id} className="hover:bg-gray-50/50 transition-colors">
+                      <tr
+                        key={member.id}
+                        onClick={isStaffRole ? () => setSelectedStaff(member) : undefined}
+                        className={`transition-colors ${
+                          isStaffRole
+                            ? "cursor-pointer hover:bg-violet-50/50"
+                            : "hover:bg-gray-50/50"
+                        }`}
+                      >
                         <td className="px-4 py-3 font-medium text-gray-900 flex items-center gap-2">
                           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600 font-semibold text-xs">
                             {member.name.charAt(0).toUpperCase()}
@@ -222,6 +313,96 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
           )}
         </CardContent>
       </Card>
+
+      {/* Staff Performance Modal (only for "staff" role) */}
+      <Dialog
+        open={Boolean(selectedStaff)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedStaff(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-gray-900">
+              <span>{selectedStaff?.name}</span>
+              <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+                Staff
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-gray-500">
+              Sales performance for {navbarDateRange.from} to {navbarDateRange.to}
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalLoading ? (
+            <div className="flex items-center justify-center py-10 text-sm text-gray-500 gap-2">
+              <Loader2 className="h-4 w-4 animate-spin text-violet-600" />
+              <span>Loading staff metrics...</span>
+            </div>
+          ) : modalError ? (
+            <div className="py-6 text-center text-sm text-red-600">{modalError}</div>
+          ) : modalMetrics ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2">
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <ShoppingBag className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">Total No. of Sales</p>
+                    <p className="text-lg font-bold text-gray-900">{modalMetrics.salesCount}</p>
+                    <p className="text-xs font-semibold text-blue-700 truncate">
+                      {formatCurrency(modalMetrics.receivedSalesAmount, modalMetrics.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                    <Package className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">COGS</p>
+                    <p className="text-lg font-bold text-gray-900 truncate">
+                      {formatCurrency(modalMetrics.cogs, modalMetrics.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <TrendingUp className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">Profit</p>
+                    <p className="text-lg font-bold text-emerald-700 truncate">
+                      {formatCurrency(modalMetrics.profit, modalMetrics.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                    <Truck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">Courier Expense</p>
+                    <p className="text-lg font-bold text-rose-700 truncate">
+                      {formatCurrency(modalMetrics.courierExpense, modalMetrics.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
