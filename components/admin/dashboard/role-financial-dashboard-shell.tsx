@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Power } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BrandLogo } from "@/components/brand-logo"
+import GlobalDateFilter from "@/components/dashboard/global-date-filter"
 import AdminDashboardView from "@/components/admin/dashboard/admin-dashboard-view"
 import { logout } from "@/app/actions/auth-actions"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
@@ -67,15 +68,18 @@ export default function RoleFinancialDashboardShell({
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleLogout}
-          className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 font-medium"
-        >
-          <Power className="h-4 w-4" />
-          <span>Logout</span>
-        </Button>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {!isViewer && <GlobalDateFilter />}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 font-medium"
+          >
+            <Power className="h-4 w-4" />
+            <span>Logout</span>
+          </Button>
+        </div>
       </header>
 
       <main className="flex-1 container mx-auto px-4 py-6">

@@ -828,8 +828,7 @@ export async function getAdminDashboardData(query: AdminDashboardQuery) {
           ) as last_login
         FROM staff s
         WHERE (${effectiveDeviceId === 0} OR s.device_id = ${effectiveDeviceId})
-        ORDER BY last_login DESC NULLS LAST, s.name ASC
-        LIMIT 10
+        ORDER BY s.name ASC
       `,
     ])
 
@@ -1294,6 +1293,304 @@ export async function getAdminDashboardFilteredOrders(query: AdminDashboardQuery
       success: false,
       message: "Failed to load filtered orders.",
       data: [],
+    }
+  }
+}
+
+export interface StaffFinancialModalMetrics {
+  salesCount: number
+  receivedSalesAmount: number
+  cogs: number
+  profit: number
+  courierExpense: number
+  currency: string
+}
+
+export async function getStaffFinancialModalMetrics(params: {
+  staffId: number
+  deviceId?: number
+  startDate: string
+  endDate: string
+}): Promise<{
+  success: boolean
+  message?: string
+  data: StaffFinancialModalMetrics | null
+}> {
+  try {
+    const [actor, unlocked] = await Promise.all([
+      getAdminActor(),
+      isDashboardUnlockedSession(),
+    ])
+    if (!actor.isAuthorized) {
+      return { success: false, message: "Unauthorized", data: null }
+    }
+
+    if (!unlocked) {
+      return { success: false, message: "Dashboard is locked.", data: null }
+    }
+
+    const effectiveDeviceId =
+      typeof params.deviceId === "number" && params.deviceId > 0
+        ? params.deviceId
+        : actor.deviceId || 0
+
+    const startStr = `${params.startDate.slice(0, 10)} 00:00:00`
+    const endStr = `${params.endDate.slice(0, 10)} 23:59:59`
+
+    const [deviceRes, summaryRows] = await Promise.all([
+      effectiveDeviceId > 0
+        ? sql`SELECT currency FROM devices WHERE id = ${effectiveDeviceId} LIMIT 1`.catch(() => [])
+        : Promise.resolve([]),
+      sql`
+        WITH staff_sales AS (
+          SELECT
+            s.id,
+            COALESCE(s.received_amount, 0)::numeric as received_amount,
+            COALESCE(s.expense_courier, 0)::numeric as courier_expense
+          FROM sales s
+          WHERE s.staff_id = ${params.staffId}
+            AND s.total_amount != 'NaN'::numeric
+            AND (
+              (s.sale_date IS NOT NULL AND s.sale_date >= ${startStr}::timestamp AND s.sale_date <= ${endStr}::timestamp)
+              OR (s.sale_date IS NULL AND s.created_at >= ${startStr}::timestamp AND s.created_at <= ${endStr}::timestamp)
+            )
+            AND (${effectiveDeviceId === 0} OR s.device_id = ${effectiveDeviceId})
+            AND LOWER(TRIM(COALESCE(s.status, ''))) NOT IN ('cancelled', 'returned')
+            AND LOWER(TRIM(COALESCE(s.payment_status, ''))) NOT IN ('cancelled', 'returned')
+            AND LOWER(TRIM(COALESCE(s.delivery_status, ''))) NOT IN ('returned', 'failed')
+        ),
+        cogs_agg AS (
+          SELECT
+            COALESCE(SUM(
+              COALESCE(
+                (SELECT SUM(sba.quantity * sba.cost_price) FROM sale_batch_allocations sba WHERE sba.sale_item_id = si.id),
+                si.quantity * COALESCE(si.cost, pv.wholesale_price, p.wholesale_price, 0)
+              )
+            ), 0)::numeric as total_cogs
+          FROM sale_items si
+          JOIN staff_sales ss ON si.sale_id = ss.id
+          LEFT JOIN products p ON si.product_id = p.id
+          LEFT JOIN product_variants pv ON si.product_variant_id = pv.id
+        ),
+        sales_agg AS (
+          SELECT
+            COUNT(id)::int as sales_count,
+            COALESCE(SUM(received_amount), 0)::numeric as received_sales_amount,
+            COALESCE(SUM(courier_expense), 0)::numeric as courier_expense
+          FROM staff_sales
+        )
+        SELECT
+          sa.sales_count,
+          sa.received_sales_amount,
+          sa.courier_expense,
+          ca.total_cogs
+        FROM sales_agg sa
+        CROSS JOIN cogs_agg ca
+      `,
+    ])
+
+    const currency = deviceRes[0]?.currency || "INR"
+    const row = summaryRows[0] || {}
+    const salesCount = Number(row.sales_count || 0)
+    const receivedSalesAmount = Number(row.received_sales_amount || 0)
+    const cogs = Number(row.total_cogs || 0)
+    const profit = receivedSalesAmount - cogs
+    const courierExpense = Number(row.courier_expense || 0)
+
+    return {
+      success: true,
+      data: {
+        salesCount,
+        receivedSalesAmount,
+        cogs,
+        profit,
+        courierExpense,
+        currency,
+      },
+    }
+  } catch (error) {
+    console.error("getStaffFinancialModalMetrics error:", error)
+    return {
+      success: false,
+      message: "Failed to load staff performance metrics.",
+      data: null,
+    }
+  }
+}
+
+export interface PurchaseManagerModalMetrics {
+  totalOrders: number
+  totalAmount: number
+  deliveredCount: number
+  currency: string
+  suppliers: Array<{
+    supplierName: string
+    orderCount: number
+  }>
+}
+
+export async function getPurchaseManagerModalMetrics(params: {
+  staffId: number
+  deviceId?: number
+  startDate: string
+  endDate: string
+}): Promise<{
+  success: boolean
+  message?: string
+  data: PurchaseManagerModalMetrics | null
+}> {
+  try {
+    const [actor, unlocked] = await Promise.all([
+      getAdminActor(),
+      isDashboardUnlockedSession(),
+    ])
+    if (!actor.isAuthorized) {
+      return { success: false, message: "Unauthorized", data: null }
+    }
+    if (!unlocked) {
+      return { success: false, message: "Dashboard is locked.", data: null }
+    }
+
+    const effectiveDeviceId =
+      typeof params.deviceId === "number" && params.deviceId > 0
+        ? params.deviceId
+        : actor.deviceId || 0
+
+    const startStr = `${params.startDate.slice(0, 10)} 00:00:00`
+    const endStr = `${params.endDate.slice(0, 10)} 23:59:59`
+
+    const [deviceRes, summaryRows, supplierRows] = await Promise.all([
+      effectiveDeviceId > 0
+        ? sql`SELECT currency FROM devices WHERE id = ${effectiveDeviceId} LIMIT 1`.catch(() => [])
+        : Promise.resolve([]),
+      sql`
+        SELECT
+          COUNT(*)::int as total_orders,
+          COALESCE(SUM(COALESCE(p.total_amount, 0)), 0)::numeric as total_amount,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) IN ('delivered', 'received') THEN 1 ELSE 0 END), 0)::int as delivered_count
+        FROM purchases p
+        WHERE p.staff_id = ${params.staffId}
+          AND (
+            (p.purchase_date IS NOT NULL AND p.purchase_date >= ${startStr}::timestamp AND p.purchase_date <= ${endStr}::timestamp)
+            OR (p.purchase_date IS NULL AND p.created_at >= ${startStr}::timestamp AND p.created_at <= ${endStr}::timestamp)
+          )
+          AND (${effectiveDeviceId === 0} OR p.device_id = ${effectiveDeviceId})
+          AND LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled'
+      `,
+      sql`
+        SELECT
+          COALESCE(NULLIF(TRIM(p.supplier), ''), 'Unknown Supplier') as supplier_name,
+          COUNT(*)::int as order_count
+        FROM purchases p
+        WHERE p.staff_id = ${params.staffId}
+          AND (
+            (p.purchase_date IS NOT NULL AND p.purchase_date >= ${startStr}::timestamp AND p.purchase_date <= ${endStr}::timestamp)
+            OR (p.purchase_date IS NULL AND p.created_at >= ${startStr}::timestamp AND p.created_at <= ${endStr}::timestamp)
+          )
+          AND (${effectiveDeviceId === 0} OR p.device_id = ${effectiveDeviceId})
+          AND LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled'
+        GROUP BY COALESCE(NULLIF(TRIM(p.supplier), ''), 'Unknown Supplier')
+        ORDER BY order_count DESC, supplier_name ASC
+      `,
+    ])
+
+    const currency = deviceRes[0]?.currency || "INR"
+    const row = summaryRows[0] || {}
+
+    return {
+      success: true,
+      data: {
+        totalOrders: Number(row.total_orders || 0),
+        totalAmount: Number(row.total_amount || 0),
+        deliveredCount: Number(row.delivered_count || 0),
+        currency,
+        suppliers: supplierRows.map((r: any) => ({
+          supplierName: String(r.supplier_name || "Unknown Supplier"),
+          orderCount: Number(r.order_count || 0),
+        })),
+      },
+    }
+  } catch (error) {
+    console.error("getPurchaseManagerModalMetrics error:", error)
+    return {
+      success: false,
+      message: "Failed to load purchase manager metrics.",
+      data: null,
+    }
+  }
+}
+
+export interface LogisticsModalMetrics {
+  totalHandled: number
+  deliveredCount: number
+  shippedCount: number
+  returnedCount: number
+}
+
+export async function getLogisticsModalMetrics(params: {
+  staffId: number
+  deviceId?: number
+  startDate: string
+  endDate: string
+}): Promise<{
+  success: boolean
+  message?: string
+  data: LogisticsModalMetrics | null
+}> {
+  try {
+    const [actor, unlocked] = await Promise.all([
+      getAdminActor(),
+      isDashboardUnlockedSession(),
+    ])
+    if (!actor.isAuthorized) {
+      return { success: false, message: "Unauthorized", data: null }
+    }
+    if (!unlocked) {
+      return { success: false, message: "Dashboard is locked.", data: null }
+    }
+
+    const effectiveDeviceId =
+      typeof params.deviceId === "number" && params.deviceId > 0
+        ? params.deviceId
+        : actor.deviceId || 0
+
+    const startStr = `${params.startDate.slice(0, 10)} 00:00:00`
+    const endStr = `${params.endDate.slice(0, 10)} 23:59:59`
+
+    const rows = await sql`
+      SELECT
+        COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'delivered' THEN 1 ELSE 0 END), 0)::int as delivered_count,
+        COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'shipped' THEN 1 ELSE 0 END), 0)::int as shipped_count,
+        COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'returned' THEN 1 ELSE 0 END), 0)::int as returned_count
+      FROM sales s
+      WHERE s.staff_id = ${params.staffId}
+        AND (
+          (s.sale_date IS NOT NULL AND s.sale_date >= ${startStr}::timestamp AND s.sale_date <= ${endStr}::timestamp)
+          OR (s.sale_date IS NULL AND s.created_at >= ${startStr}::timestamp AND s.created_at <= ${endStr}::timestamp)
+        )
+        AND (${effectiveDeviceId === 0} OR s.device_id = ${effectiveDeviceId})
+    `
+
+    const row = rows[0] || {}
+    const deliveredCount = Number(row.delivered_count || 0)
+    const shippedCount = Number(row.shipped_count || 0)
+    const returnedCount = Number(row.returned_count || 0)
+
+    return {
+      success: true,
+      data: {
+        totalHandled: deliveredCount + shippedCount,
+        deliveredCount,
+        shippedCount,
+        returnedCount,
+      },
+    }
+  } catch (error) {
+    console.error("getLogisticsModalMetrics error:", error)
+    return {
+      success: false,
+      message: "Failed to load logistics metrics.",
+      data: null,
     }
   }
 }
