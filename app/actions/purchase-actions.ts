@@ -1103,7 +1103,30 @@ export async function markPurchaseDelivered(purchaseId: number, deviceId: number
             WHERE id = ${item.id}
           `
         }
-        await adjustDeviceProductStock(item.product_id, item.product_variant_id, batchId, deviceId, quantity, tx)
+        let remainingQty = quantity
+        if (remainingQty > 0 && item.product_variant_id) {
+          const negBatches = await tx`
+            SELECT pb.id, pbds.stock
+            FROM product_batch_device_stock pbds
+            JOIN product_batches pb ON pb.id = pbds.batch_id
+            WHERE pb.product_id = ${item.product_id}
+              AND pb.product_variant_id = ${item.product_variant_id}
+              AND pbds.device_id = ${deviceId}
+              AND pbds.stock < 0
+            ORDER BY pb.manufacture_date ASC NULLS LAST, pb.created_at ASC, pb.id ASC
+          `
+          for (const nb of negBatches) {
+            if (remainingQty <= 0) break
+            const offset = Math.min(remainingQty, -Number(nb.stock))
+            if (offset > 0) {
+              await adjustDeviceProductStock(item.product_id, item.product_variant_id, Number(nb.id), deviceId, offset, tx)
+              remainingQty -= offset
+            }
+          }
+        }
+        if (remainingQty > 0) {
+          await adjustDeviceProductStock(item.product_id, item.product_variant_id, batchId, deviceId, remainingQty, tx)
+        }
         await tx`
           INSERT INTO product_stock_history (
             product_id, product_variant_id, batch_id, quantity, type, reference_id, reference_type, notes, created_by, device_id

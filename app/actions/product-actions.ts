@@ -11,6 +11,98 @@ import {
 } from "@/lib/staff-restrictions-server"
 import { parseProductLinksFromFormData, serializeProductLinks } from "@/lib/product-links"
 import { getDeviceProductStock, getDeviceVariantStock, adjustDeviceProductStock } from "@/lib/inventory-service"
+
+async function applyProductEditStockDelta(
+  productId: number,
+  variantId: number,
+  deviceId: number,
+  delta: number,
+  newStock: number,
+  costPrice: number,
+  sellingPrice: number,
+) {
+  let remaining = Math.abs(delta)
+  const isReduction = delta < 0
+
+  const getOrCreateFallbackBatch = async () => {
+    const batches = await sql`
+      SELECT id FROM product_batches
+      WHERE product_id = ${productId} AND product_variant_id = ${variantId}
+      ORDER BY created_at DESC LIMIT 1
+    `
+    if (batches.length > 0) return Number(batches[0].id)
+    const initBatchNo = `ADJ-${productId}-${variantId}-${Date.now().toString().slice(-4)}`
+    const initBatch = await sql`
+      INSERT INTO product_batches (
+        product_id, product_variant_id, batch_no, cost_price, selling_price,
+        quantity_purchased, remaining_quantity, status
+      ) VALUES (
+        ${productId}, ${variantId}, ${initBatchNo}, ${costPrice}, ${sellingPrice},
+        ${Math.max(0, newStock)}, ${Math.max(0, newStock)}, 'active'
+      ) RETURNING id
+    `
+    return Number(initBatch[0].id)
+  }
+
+  const recordAdjustment = async (batchId: number, qtyDelta: number) => {
+    await adjustDeviceProductStock(productId, variantId, batchId, deviceId, qtyDelta)
+    await sql`
+      INSERT INTO product_stock_history (
+        product_id, product_variant_id, batch_id, quantity, type, reference_type, notes, created_by, device_id
+      ) VALUES (
+        ${productId}, ${variantId}, ${batchId}, ${qtyDelta}, 'adjustment', 'manual', 'Stock adjusted from Product Edit', ${deviceId}, ${deviceId}
+      )
+    `
+  }
+
+  if (isReduction) {
+    const posBatches = await sql`
+      SELECT pb.id, pbds.stock
+      FROM product_batch_device_stock pbds
+      JOIN product_batches pb ON pb.id = pbds.batch_id
+      WHERE pb.product_id = ${productId}
+        AND pb.product_variant_id = ${variantId}
+        AND pbds.device_id = ${deviceId}
+        AND pbds.stock > 0
+      ORDER BY pb.manufacture_date ASC NULLS LAST, pb.created_at ASC, pb.id ASC
+    `
+    for (const b of posBatches) {
+      if (remaining <= 0) break
+      const take = Math.min(remaining, Number(b.stock))
+      if (take > 0) {
+        await recordAdjustment(Number(b.id), -take)
+        remaining -= take
+      }
+    }
+    if (remaining > 0) {
+      const fallbackId = await getOrCreateFallbackBatch()
+      await recordAdjustment(fallbackId, -remaining)
+    }
+  } else {
+    const negBatches = await sql`
+      SELECT pb.id, pbds.stock
+      FROM product_batch_device_stock pbds
+      JOIN product_batches pb ON pb.id = pbds.batch_id
+      WHERE pb.product_id = ${productId}
+        AND pb.product_variant_id = ${variantId}
+        AND pbds.device_id = ${deviceId}
+        AND pbds.stock < 0
+      ORDER BY pb.manufacture_date ASC NULLS LAST, pb.created_at ASC, pb.id ASC
+    `
+    for (const b of negBatches) {
+      if (remaining <= 0) break
+      const add = Math.min(remaining, -Number(b.stock))
+      if (add > 0) {
+        await recordAdjustment(Number(b.id), add)
+        remaining -= add
+      }
+    }
+    if (remaining > 0) {
+      const targetId = await getOrCreateFallbackBatch()
+      await recordAdjustment(targetId, remaining)
+    }
+  }
+}
 import { compareProductsByStockPriority } from "@/lib/product-search"
 import { revalidatePath } from "next/cache"
 import { getServerActor, resolveAuthorizedDeviceId } from "@/lib/device-access"
@@ -2985,39 +3077,9 @@ export async function updateProduct(formData: FormData) {
               const newStock = variant.stock !== undefined && variant.stock !== null ? Math.max(0, Number(variant.stock)) : oldStock
               const delta = newStock - oldStock
               if (delta !== 0) {
-                const batches = await sql`
-                  SELECT id FROM product_batches 
-                  WHERE product_id = ${id} AND product_variant_id = ${variant.id} 
-                  ORDER BY created_at ASC LIMIT 1
-                `
-                let batchId = batches.length > 0 ? batches[0].id : null
-                if (!batchId) {
-                  const initBatchNo = `ADJ-${id}-${variant.id}-${Date.now().toString().slice(-4)}`
-                  const costPrice = Number(variant.wholesale_price ?? variant.cost_price ?? wholesalePrice ?? 0)
-                  const sellingPrice = Number(variant.price ?? variant.msp ?? msp ?? price ?? 0)
-                  const initBatch = await sql`
-                    INSERT INTO product_batches (
-                      product_id, product_variant_id, batch_no, cost_price, selling_price,
-                      quantity_purchased, remaining_quantity, status
-                    ) VALUES (
-                      ${id}, ${variant.id}, ${initBatchNo}, ${costPrice}, ${sellingPrice},
-                      ${Math.max(0, newStock)}, ${Math.max(0, newStock)}, 'active'
-                    ) RETURNING id
-                  `
-                  batchId = initBatch[0].id
-                }
-
-                // Adjust using inventory service
-                await adjustDeviceProductStock(id, variant.id, batchId, stockDeviceId, delta)
-                
-                // Record history
-                await sql`
-                  INSERT INTO product_stock_history (
-                    product_id, product_variant_id, batch_id, quantity, type, reference_type, notes, created_by, device_id
-                  ) VALUES (
-                    ${id}, ${variant.id}, ${batchId}, ${delta}, 'adjustment', 'manual', 'Stock adjusted from Product Edit', ${stockDeviceId}, ${stockDeviceId}
-                  )
-                `
+                const costPrice = Number(variant.wholesale_price ?? variant.cost_price ?? wholesalePrice ?? 0)
+                const sellingPrice = Number(variant.price ?? variant.msp ?? msp ?? price ?? 0)
+                await applyProductEditStockDelta(id, variant.id, stockDeviceId, delta, newStock, costPrice, sellingPrice)
               }
             } catch (e) {
               console.error("Failed to adjust stock during product update:", e)
@@ -3102,35 +3164,7 @@ export async function updateProduct(formData: FormData) {
               variantId = insertedVariant[0].id
             }
 
-            const batches = await sql`
-              SELECT id FROM product_batches 
-              WHERE product_id = ${id} AND product_variant_id = ${variantId} 
-              ORDER BY created_at ASC LIMIT 1
-            `
-            let batchId = batches.length > 0 ? batches[0].id : null
-            if (!batchId) {
-              const initBatchNo = `ADJ-${id}-${variantId}-${Date.now().toString().slice(-4)}`
-              const initBatch = await sql`
-                INSERT INTO product_batches (
-                  product_id, product_variant_id, batch_no, cost_price, selling_price,
-                  quantity_purchased, remaining_quantity, status
-                ) VALUES (
-                  ${id}, ${variantId}, ${initBatchNo}, ${wholesalePrice || 0}, ${msp || price || 0},
-                  ${Math.max(0, newStock)}, ${Math.max(0, newStock)}, 'active'
-                ) RETURNING id
-              `
-              batchId = initBatch[0].id
-            }
-
-            await adjustDeviceProductStock(id, variantId, batchId, stockDeviceId, delta)
-
-            await sql`
-              INSERT INTO product_stock_history (
-                product_id, product_variant_id, batch_id, quantity, type, reference_type, notes, created_by, device_id
-              ) VALUES (
-                ${id}, ${variantId}, ${batchId}, ${delta}, 'adjustment', 'manual', 'Stock adjusted from Product Edit', ${stockDeviceId}, ${stockDeviceId}
-              )
-            `
+            await applyProductEditStockDelta(id, variantId, stockDeviceId, delta, newStock, wholesalePrice || 0, msp || price || 0)
           }
         } catch (err) {
           console.error("Failed to adjust single product stock during update:", err)
