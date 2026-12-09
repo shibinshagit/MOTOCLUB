@@ -1069,6 +1069,14 @@ export async function getPaginatedUserSales(deviceId: number, options: GetPagina
                 WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'direct' THEN 2
                 ELSE 1
               END
+            WHEN ${isPurchaseManager} = true AND ${purchaseManagerShowAllOrders} = true THEN
+              CASE
+                WHEN LOWER(TRIM(COALESCE(NULLIF(s.delivery_status, ''), 'pending'))) IN ('pending', 'paid') THEN 1
+                WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'shipped' THEN 2
+                WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'direct' THEN 3
+                WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'delivered' THEN 4
+                ELSE 5
+              END
             WHEN ${isLogistics} = true AND ${cardFilter} = 'all' AND ${logisticsShowAllOrders} = false THEN
               CASE 
                 -- Direct orders: Tier 2 if missing courier or tracking (or starts with DOD/JC), else Tier 3
