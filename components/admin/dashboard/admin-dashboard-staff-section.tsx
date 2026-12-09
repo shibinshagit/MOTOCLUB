@@ -12,6 +12,10 @@ import {
   TrendingUp,
   Truck,
   Loader2,
+  ClipboardList,
+  CheckCircle2,
+  Send,
+  RotateCcw,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import {
@@ -23,7 +27,11 @@ import {
 } from "@/components/ui/dialog"
 import {
   getStaffFinancialModalMetrics,
+  getPurchaseManagerModalMetrics,
+  getLogisticsModalMetrics,
   type StaffFinancialModalMetrics,
+  type PurchaseManagerModalMetrics,
+  type LogisticsModalMetrics,
   type StaffSummaryData,
 } from "@/app/actions/admin-dashboard-actions"
 import { useAppSelector } from "@/store/hooks"
@@ -78,9 +86,13 @@ export default function AdminDashboardStaffSection({
   const [selectedRole, setSelectedRole] = useState<string>("All")
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
   const [modalMetrics, setModalMetrics] = useState<StaffFinancialModalMetrics | null>(null)
+  const [pmMetrics, setPmMetrics] = useState<PurchaseManagerModalMetrics | null>(null)
+  const [logisticsMetrics, setLogisticsMetrics] = useState<LogisticsModalMetrics | null>(null)
   const [modalLoading, setModalLoading] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
-  const metricsCacheRef = useRef<Map<string, StaffFinancialModalMetrics>>(new Map())
+  const staffCacheRef = useRef<Map<string, StaffFinancialModalMetrics>>(new Map())
+  const pmCacheRef = useRef<Map<string, PurchaseManagerModalMetrics>>(new Map())
+  const logisticsCacheRef = useRef<Map<string, LogisticsModalMetrics>>(new Map())
 
   const navbarDateRange = useAppSelector(selectDateRange)
 
@@ -121,42 +133,101 @@ export default function AdminDashboardStaffSection({
   useEffect(() => {
     if (!selectedStaff) return
 
-    const cacheKey = `${selectedStaff.id}-${deviceId ?? 0}-${navbarDateRange.from}-${navbarDateRange.to}`
-    const cached = metricsCacheRef.current.get(cacheKey)
-    if (cached) {
-      setModalMetrics(cached)
-      setModalError(null)
-      setModalLoading(false)
+    const roleLower = formatRoleLabel(selectedStaff.role || "").toLowerCase()
+    const cacheKey = `${roleLower}-${selectedStaff.id}-${deviceId ?? 0}-${navbarDateRange.from}-${navbarDateRange.to}`
+
+    setModalError(null)
+    setModalMetrics(null)
+    setPmMetrics(null)
+    setLogisticsMetrics(null)
+
+    if (roleLower === "staff") {
+      const cached = staffCacheRef.current.get(cacheKey)
+      if (cached) {
+        setModalMetrics(cached)
+        setModalLoading(false)
+        return
+      }
+    } else if (roleLower === "purchase manager") {
+      const cached = pmCacheRef.current.get(cacheKey)
+      if (cached) {
+        setPmMetrics(cached)
+        setModalLoading(false)
+        return
+      }
+    } else if (roleLower === "logistics") {
+      const cached = logisticsCacheRef.current.get(cacheKey)
+      if (cached) {
+        setLogisticsMetrics(cached)
+        setModalLoading(false)
+        return
+      }
+    } else {
       return
     }
 
     let cancelled = false
     setModalLoading(true)
-    setModalError(null)
-    setModalMetrics(null)
 
-    getStaffFinancialModalMetrics({
+    const params = {
       staffId: selectedStaff.id,
       deviceId,
       startDate: navbarDateRange.from,
       endDate: navbarDateRange.to,
-    })
-      .then((res) => {
-        if (cancelled) return
-        if (res.success && res.data) {
-          metricsCacheRef.current.set(cacheKey, res.data)
-          setModalMetrics(res.data)
-        } else {
-          setModalError(res.message || "Failed to load staff metrics.")
-        }
-      })
-      .catch(() => {
-        if (cancelled) return
-        setModalError("Failed to load staff metrics.")
-      })
-      .finally(() => {
-        if (!cancelled) setModalLoading(false)
-      })
+    }
+
+    if (roleLower === "staff") {
+      getStaffFinancialModalMetrics(params)
+        .then((res) => {
+          if (cancelled) return
+          if (res.success && res.data) {
+            staffCacheRef.current.set(cacheKey, res.data)
+            setModalMetrics(res.data)
+          } else {
+            setModalError(res.message || "Failed to load staff metrics.")
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setModalError("Failed to load staff metrics.")
+        })
+        .finally(() => {
+          if (!cancelled) setModalLoading(false)
+        })
+    } else if (roleLower === "purchase manager") {
+      getPurchaseManagerModalMetrics(params)
+        .then((res) => {
+          if (cancelled) return
+          if (res.success && res.data) {
+            pmCacheRef.current.set(cacheKey, res.data)
+            setPmMetrics(res.data)
+          } else {
+            setModalError(res.message || "Failed to load purchase manager metrics.")
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setModalError("Failed to load purchase manager metrics.")
+        })
+        .finally(() => {
+          if (!cancelled) setModalLoading(false)
+        })
+    } else if (roleLower === "logistics") {
+      getLogisticsModalMetrics(params)
+        .then((res) => {
+          if (cancelled) return
+          if (res.success && res.data) {
+            logisticsCacheRef.current.set(cacheKey, res.data)
+            setLogisticsMetrics(res.data)
+          } else {
+            setModalError(res.message || "Failed to load logistics metrics.")
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setModalError("Failed to load logistics metrics.")
+        })
+        .finally(() => {
+          if (!cancelled) setModalLoading(false)
+        })
+    }
 
     return () => {
       cancelled = true
@@ -254,14 +325,17 @@ export default function AdminDashboardStaffSection({
                     const roleLower = roleLabel.toLowerCase()
                     const isAdmin = roleLower === "admin"
                     const isPartner = roleLower === "partner"
-                    const isStaffRole = roleLower === "staff"
+                    const isClickable =
+                      roleLower === "staff" ||
+                      roleLower === "purchase manager" ||
+                      roleLower === "logistics"
 
                     return (
                       <tr
                         key={member.id}
-                        onClick={isStaffRole ? () => setSelectedStaff(member) : undefined}
+                        onClick={isClickable ? () => setSelectedStaff(member) : undefined}
                         className={`transition-colors ${
-                          isStaffRole
+                          isClickable
                             ? "cursor-pointer hover:bg-violet-50/50"
                             : "hover:bg-gray-50/50"
                         }`}
@@ -314,7 +388,7 @@ export default function AdminDashboardStaffSection({
         </CardContent>
       </Card>
 
-      {/* Staff Performance Modal (only for "staff" role) */}
+      {/* Role Performance Modal (Staff, Purchase Manager, Logistics) */}
       <Dialog
         open={Boolean(selectedStaff)}
         onOpenChange={(open) => {
@@ -326,18 +400,18 @@ export default function AdminDashboardStaffSection({
             <DialogTitle className="flex items-center gap-2 text-base font-semibold text-gray-900">
               <span>{selectedStaff?.name}</span>
               <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">
-                Staff
+                {selectedStaff ? formatRoleLabel(selectedStaff.role || "Staff") : ""}
               </span>
             </DialogTitle>
             <DialogDescription className="text-xs text-gray-500">
-              Sales performance for {navbarDateRange.from} to {navbarDateRange.to}
+              Performance for {navbarDateRange.from} to {navbarDateRange.to}
             </DialogDescription>
           </DialogHeader>
 
           {modalLoading ? (
             <div className="flex items-center justify-center py-10 text-sm text-gray-500 gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-violet-600" />
-              <span>Loading staff metrics...</span>
+              <span>Loading metrics...</span>
             </div>
           ) : modalError ? (
             <div className="py-6 text-center text-sm text-red-600">{modalError}</div>
@@ -396,6 +470,119 @@ export default function AdminDashboardStaffSection({
                     <p className="text-lg font-bold text-rose-700 truncate">
                       {formatCurrency(modalMetrics.courierExpense, modalMetrics.currency)}
                     </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : pmMetrics ? (
+            <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Card className="border-gray-200 bg-white shadow-xs">
+                  <CardContent className="flex items-center gap-3 p-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <ClipboardList className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-gray-500">No. of Purchase Orders</p>
+                      <p className="text-lg font-bold text-gray-900">{pmMetrics.totalOrders}</p>
+                      <p className="text-xs font-semibold text-blue-700 truncate">
+                        {formatCurrency(pmMetrics.totalAmount, pmMetrics.currency)}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-gray-200 bg-white shadow-xs">
+                  <CardContent className="flex items-center gap-3 p-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-gray-500">No. of Purchases Delivered</p>
+                      <p className="text-lg font-bold text-emerald-700">{pmMetrics.deliveredCount}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="rounded-lg border border-gray-200 overflow-hidden">
+                {pmMetrics.suppliers.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-gray-500">
+                    No purchase orders found in this period.
+                  </div>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto">
+                    <table className="w-full text-left text-xs text-gray-700">
+                      <thead className="bg-gray-50 border-b border-gray-200 text-[11px] font-semibold text-gray-500 uppercase">
+                        <tr>
+                          <th scope="col" className="px-3.5 py-2.5">Supplier</th>
+                          <th scope="col" className="px-3.5 py-2.5 text-right">No. of Orders</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {pmMetrics.suppliers.map((sup) => (
+                          <tr key={sup.supplierName} className="hover:bg-gray-50/50">
+                            <td className="px-3.5 py-2.5 font-medium text-gray-900">
+                              {sup.supplierName}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-semibold text-gray-700">
+                              {sup.orderCount}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : logisticsMetrics ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2">
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                    <Truck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">Total Orders Handled</p>
+                    <p className="text-lg font-bold text-gray-900">{logisticsMetrics.totalHandled}</p>
+                    <p className="text-[10px] text-gray-400">Shipped + Delivered</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">No. of Orders Delivered</p>
+                    <p className="text-lg font-bold text-emerald-700">{logisticsMetrics.deliveredCount}</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <Send className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">No. of Orders Shipped</p>
+                    <p className="text-lg font-bold text-blue-700">{logisticsMetrics.shippedCount}</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="border-gray-200 bg-white shadow-xs">
+                <CardContent className="flex items-center gap-3 p-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                    <RotateCcw className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-gray-500">No. of Orders Returned</p>
+                    <p className="text-lg font-bold text-rose-700">{logisticsMetrics.returnedCount}</p>
                   </div>
                 </CardContent>
               </Card>
