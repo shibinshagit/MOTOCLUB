@@ -1,36 +1,90 @@
 "use client"
 
-import { Users, UserCheck, LogIn, Clock, ShieldCheck, User } from "lucide-react"
+import { useMemo, useState } from "react"
+import { Users, UserCheck, ShieldCheck, User, Filter } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { format, formatDistanceToNow, isToday, isYesterday, parseISO } from "date-fns"
 import type { StaffSummaryData } from "@/app/actions/admin-dashboard-actions"
 
 interface AdminDashboardStaffSectionProps {
   data: StaffSummaryData
 }
 
-function formatLastLogin(isoString: string | null): string {
-  if (!isoString) return "Never"
-  try {
-    const date = parseISO(isoString)
-    if (isToday(date)) {
-      return `Today at ${format(date, "hh:mm a")}`
-    }
-    if (isYesterday(date)) {
-      return `Yesterday at ${format(date, "hh:mm a")}`
-    }
-    return format(date, "dd MMM yyyy, hh:mm a")
-  } catch {
-    return "Recently"
-  }
+const ROLE_ORDER: string[] = [
+  "admin",
+  "viewer",
+  "analytics",
+  "media manager",
+  "staff",
+  "sales staff",
+  "purchase manager",
+  "logistics",
+  "partner",
+]
+
+function getRoleSortIndex(role: string): number {
+  const normalized = formatRoleLabel(role).toLowerCase()
+  const idx = ROLE_ORDER.indexOf(normalized)
+  return idx === -1 ? ROLE_ORDER.length : idx
+}
+
+function compareRoles(a: string, b: string): number {
+  const idxA = getRoleSortIndex(a)
+  const idxB = getRoleSortIndex(b)
+  if (idxA !== idxB) return idxA - idxB
+  return formatRoleLabel(a).localeCompare(formatRoleLabel(b))
+}
+
+function formatRoleLabel(role: string): string {
+  const cleaned = role.trim().replace(/[_-]+/g, " ")
+  if (!cleaned) return "Staff"
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ")
 }
 
 export default function AdminDashboardStaffSection({ data }: AdminDashboardStaffSectionProps) {
+  const [selectedRole, setSelectedRole] = useState<string>("All")
+
+  const activeStaff = useMemo(
+    () => data.activity.filter((member) => member.isActive),
+    [data.activity]
+  )
+
+  const roleOptions = useMemo(() => {
+    const roles = new Set<string>()
+    for (const member of activeStaff) {
+      const role = (member.role || "").trim()
+      if (role) {
+        roles.add(formatRoleLabel(role))
+      }
+    }
+    return ["All", ...Array.from(roles).sort(compareRoles)]
+  }, [activeStaff])
+
+  const activeTotalStaff = activeStaff.length
+
+  const filteredStaff = useMemo(() => {
+    const list =
+      selectedRole === "All"
+        ? [...activeStaff]
+        : activeStaff.filter(
+            (member) =>
+              formatRoleLabel(member.role || "").toLowerCase() ===
+              selectedRole.toLowerCase()
+          )
+    return list.sort((a, b) => {
+      const roleCmp = compareRoles(a.role || "", b.role || "")
+      if (roleCmp !== 0) return roleCmp
+      return a.name.localeCompare(b.name)
+    })
+  }, [activeStaff, selectedRole])
+
   return (
     <div className="space-y-4">
-      {/* 3 Staff Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* 2 Staff KPI Cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card className="border-gray-200 bg-white shadow-sm">
           <CardContent className="flex items-center gap-3.5 p-4">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
@@ -38,7 +92,8 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
             </div>
             <div>
               <p className="text-xs font-medium text-gray-500">Total Staff</p>
-              <p className="text-xl font-bold text-gray-900">{data.totalStaff}</p>
+              <p className="text-xl font-bold text-gray-900">{activeTotalStaff}</p>
+              <p className="text-[11px] text-gray-400">Active across all roles</p>
             </div>
           </CardContent>
         </Card>
@@ -49,47 +104,56 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
               <UserCheck className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-medium text-gray-500">Active Staff</p>
-              <p className="text-xl font-bold text-emerald-700">{data.activeStaff}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-200 bg-white shadow-sm">
-          <CardContent className="flex items-center gap-3.5 p-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <LogIn className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-gray-500">Today's Logins</p>
-              <p className="text-xl font-bold text-blue-700">{data.todayLogins}</p>
+              <p className="text-xs font-medium text-gray-500">No. of Staffs</p>
+              <p className="text-xl font-bold text-emerald-700">{filteredStaff.length}</p>
+              <p className="text-[11px] text-gray-400">
+                {selectedRole === "All" ? "All roles" : selectedRole}
+              </p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Staff Activity Table / List */}
+      {/* Role Filter + Staffs Table */}
       <Card className="border-gray-200 bg-white shadow-sm overflow-hidden">
         <CardHeader className="p-4 sm:p-5 border-b border-gray-100">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle className="text-base font-semibold text-gray-900">
-                Staff Activity & Attendance
+                Staffs
               </CardTitle>
               <CardDescription className="text-xs text-gray-500 mt-0.5">
-                Recent logins and branch session activity
+                Staff members in this company and device
               </CardDescription>
             </div>
-            <Badge variant="outline" className="text-xs text-gray-500 font-normal">
-              {data.activity.length} staff records
-            </Badge>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                <Filter className="h-3.5 w-3.5" />
+                <label htmlFor="staff-role-filter" className="font-medium">
+                  Role:
+                </label>
+              </div>
+              <select
+                id="staff-role-filter"
+                value={selectedRole}
+                onChange={(e) => setSelectedRole(e.target.value)}
+                className="h-8 rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 shadow-xs focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
+              >
+                {roleOptions.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </CardHeader>
 
         <CardContent className="p-0">
-          {data.activity.length === 0 ? (
+          {filteredStaff.length === 0 ? (
             <div className="p-8 text-center text-sm text-gray-500">
-              No staff activity records found.
+              No staff members found{selectedRole !== "All" ? ` for role "${selectedRole}"` : ""}.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -99,13 +163,13 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
                     <th scope="col" className="px-4 py-3">Staff Name</th>
                     <th scope="col" className="px-4 py-3">Role</th>
                     <th scope="col" className="px-4 py-3 hidden sm:table-cell">Position</th>
-                    <th scope="col" className="px-4 py-3">Last Login / Check-in</th>
                     <th scope="col" className="px-4 py-3 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {data.activity.map((member) => {
-                    const roleLower = (member.role || "staff").toLowerCase()
+                  {filteredStaff.map((member) => {
+                    const roleLabel = formatRoleLabel(member.role || "Staff")
+                    const roleLower = roleLabel.toLowerCase()
                     const isAdmin = roleLower === "admin"
                     const isPartner = roleLower === "partner"
 
@@ -132,17 +196,11 @@ export default function AdminDashboardStaffSection({ data }: AdminDashboardStaff
                             ) : (
                               <User className="h-3 w-3" />
                             )}
-                            {isAdmin ? "Admin" : isPartner ? "Partner" : "Staff"}
+                            {roleLabel}
                           </span>
                         </td>
                         <td className="px-4 py-3 hidden sm:table-cell text-gray-500">
                           {member.position || "—"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 text-gray-600">
-                            <Clock className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                            <span>{formatLastLogin(member.lastLogin)}</span>
-                          </div>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <span

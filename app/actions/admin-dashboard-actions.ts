@@ -828,8 +828,7 @@ export async function getAdminDashboardData(query: AdminDashboardQuery) {
           ) as last_login
         FROM staff s
         WHERE (${effectiveDeviceId === 0} OR s.device_id = ${effectiveDeviceId})
-        ORDER BY last_login DESC NULLS LAST, s.name ASC
-        LIMIT 10
+        ORDER BY s.name ASC
       `,
     ])
 
