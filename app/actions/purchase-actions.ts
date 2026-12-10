@@ -4,6 +4,7 @@ import { addDays, parseISO, format } from "date-fns"
 import postgres from "postgres"
 import { sql, getLastError, resetConnectionState } from "@/lib/db"
 import { revalidatePath } from "next/cache"
+import { getStaffSession } from "@/lib/staff-session"
 import { recordPurchaseTransaction, recordPurchaseAdjustment, deletePurchaseTransaction } from "./simplified-accounting"
 import { getSupplierCreditSummary } from "./supplier-payment-actions"
 import { adjustDeviceProductStock } from "@/lib/inventory-service"
@@ -730,17 +731,20 @@ export async function createPurchase(formData: FormData) {
           ? paymentsList.map((p) => p.paymentMethod).join(" + ")
           : paymentMethod || "Cash"
 
+      const staffSession = await getStaffSession()
+      const purchaseStaffId = staffSession?.staffId ?? null
+
       // Create the purchase
       const purchaseResult = await tx`
         INSERT INTO purchases (
           supplier, total_amount, status, payment_method, purchase_status, purchase_type,
           created_by, device_id, purchase_date, received_amount,
-          courier_charge, courier_charge_percentage, discount, notes
+          courier_charge, courier_charge_percentage, discount, notes, staff_id
         )
         VALUES (
           ${supplier}, ${totalAmount}, ${status}, ${primaryPaymentMethod}, ${purchaseStatus}, ${purchaseType},
           ${userId}, ${deviceId}, ${purchaseDate}, ${finalReceivedAmount},
-          ${courierCharge}, ${courierChargePercentage}, ${discount}, ${notes}
+          ${courierCharge}, ${courierChargePercentage}, ${discount}, ${notes}, ${purchaseStaffId}
         )
         RETURNING *
       `

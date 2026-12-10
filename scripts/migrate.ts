@@ -1826,6 +1826,8 @@ async function migrate() {
     await backfillCustomerAddressesFromSales()
     await backfillTransactionPayments()
     await createInventoryLedgerTrigger()
+    await sql`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS staff_id INTEGER;`
+    await sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS logistics_staff_id INTEGER;`
     await seedAdmin()
   } catch {
     console.error("\n✗ Migration failed. See errors above.")

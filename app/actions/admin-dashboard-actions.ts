@@ -1563,7 +1563,7 @@ export async function getLogisticsModalMetrics(params: {
         COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'shipped' THEN 1 ELSE 0 END), 0)::int as shipped_count,
         COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'returned' THEN 1 ELSE 0 END), 0)::int as returned_count
       FROM sales s
-      WHERE s.staff_id = ${params.staffId}
+      WHERE s.logistics_staff_id = ${params.staffId}
         AND (
           (s.sale_date IS NOT NULL AND s.sale_date >= ${startStr}::timestamp AND s.sale_date <= ${endStr}::timestamp)
           OR (s.sale_date IS NULL AND s.created_at >= ${startStr}::timestamp AND s.created_at <= ${endStr}::timestamp)

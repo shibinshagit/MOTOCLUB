@@ -59,6 +59,13 @@ async function migrate() {
       WHERE status = 'Credit'
     `
 
+    await sql`
+      ALTER TABLE purchases ADD COLUMN IF NOT EXISTS staff_id INTEGER;
+    `
+    await sql`
+      ALTER TABLE sales ADD COLUMN IF NOT EXISTS logistics_staff_id INTEGER;
+    `
+
     console.log("Migration completed successfully!")
   } catch (error) {
     console.error("Migration failed:", error)
