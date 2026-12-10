@@ -577,7 +577,7 @@ export default function AdminDashboardStaffSection({
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-gray-500">Total Orders Handled</p>
                     <p className="text-lg font-bold text-gray-900">{logisticsMetrics.totalHandled}</p>
-                    <p className="text-[10px] text-gray-400">Shipped + Delivered</p>
+                    <p className="text-[10px] text-gray-400">Shipped + Delivered + Returned</p>
                   </div>
                 </CardContent>
               </Card>
