@@ -1422,6 +1422,10 @@ export interface PurchaseManagerModalMetrics {
   totalOrders: number
   totalAmount: number
   deliveredCount: number
+  returnedCount: number
+  returnedAmount: number
+  cancelledCount: number
+  cancelledAmount: number
   currency: string
   suppliers: Array<{
     supplierName: string
@@ -1465,9 +1469,13 @@ export async function getPurchaseManagerModalMetrics(params: {
         : Promise.resolve([]),
       sql`
         SELECT
-          COUNT(*)::int as total_orders,
-          COALESCE(SUM(COALESCE(p.total_amount, 0)), 0)::numeric as total_amount,
-          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) IN ('delivered', 'received') THEN 1 ELSE 0 END), 0)::int as delivered_count
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled' AND LOWER(TRIM(COALESCE(p.purchase_status, ''))) != 'cancelled' THEN 1 ELSE 0 END), 0)::int as total_orders,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled' AND LOWER(TRIM(COALESCE(p.purchase_status, ''))) != 'cancelled' THEN COALESCE(p.total_amount, 0) ELSE 0 END), 0)::numeric as total_amount,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) IN ('delivered', 'received') THEN 1 ELSE 0 END), 0)::int as delivered_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'returned' OR LOWER(TRIM(COALESCE(p.status, ''))) = 'returned' THEN 1 ELSE 0 END), 0)::int as returned_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'returned' OR LOWER(TRIM(COALESCE(p.status, ''))) = 'returned' THEN COALESCE(p.total_amount, 0) ELSE 0 END), 0)::numeric as returned_amount,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'cancelled' OR LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'cancelled' THEN 1 ELSE 0 END), 0)::int as cancelled_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'cancelled' OR LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'cancelled' THEN COALESCE(p.total_amount, 0) ELSE 0 END), 0)::numeric as cancelled_amount
         FROM purchases p
         WHERE p.staff_id = ${params.staffId}
           AND (
@@ -1475,7 +1483,6 @@ export async function getPurchaseManagerModalMetrics(params: {
             OR (p.purchase_date IS NULL AND p.created_at >= ${startStr}::timestamp AND p.created_at <= ${endStr}::timestamp)
           )
           AND (${effectiveDeviceId === 0} OR p.device_id = ${effectiveDeviceId})
-          AND LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled'
       `,
       sql`
         SELECT
@@ -1503,6 +1510,10 @@ export async function getPurchaseManagerModalMetrics(params: {
         totalOrders: Number(row.total_orders || 0),
         totalAmount: Number(row.total_amount || 0),
         deliveredCount: Number(row.delivered_count || 0),
+        returnedCount: Number(row.returned_count || 0),
+        returnedAmount: Number(row.returned_amount || 0),
+        cancelledCount: Number(row.cancelled_count || 0),
+        cancelledAmount: Number(row.cancelled_amount || 0),
         currency,
         suppliers: supplierRows.map((r: any) => ({
           supplierName: String(r.supplier_name || "Unknown Supplier"),

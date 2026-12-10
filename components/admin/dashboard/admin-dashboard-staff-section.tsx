@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Send,
   RotateCcw,
+  XCircle,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import {
@@ -500,6 +501,36 @@ export default function AdminDashboardStaffSection({
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium text-gray-500">No. of Purchases Delivered</p>
                       <p className="text-lg font-bold text-emerald-700">{pmMetrics.deliveredCount}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-gray-200 bg-white shadow-xs">
+                  <CardContent className="flex items-center gap-3 p-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                      <RotateCcw className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-gray-500">No. of Purchases Returned</p>
+                      <p className="text-lg font-bold text-amber-700">{pmMetrics.returnedCount}</p>
+                      <p className="text-xs font-semibold text-amber-700 truncate">
+                        {formatCurrency(pmMetrics.returnedAmount, pmMetrics.currency)}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-gray-200 bg-white shadow-xs">
+                  <CardContent className="flex items-center gap-3 p-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                      <XCircle className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-gray-500">No. of Purchases Cancelled</p>
+                      <p className="text-lg font-bold text-rose-700">{pmMetrics.cancelledCount}</p>
+                      <p className="text-xs font-semibold text-rose-700 truncate">
+                        {formatCurrency(pmMetrics.cancelledAmount, pmMetrics.currency)}
+                      </p>
                     </div>
                   </CardContent>
                 </Card>
