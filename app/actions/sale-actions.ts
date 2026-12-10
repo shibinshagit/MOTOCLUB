@@ -3513,6 +3513,7 @@ export async function updateSale(saleData: any) {
                 staff_id = ${saleData.staffId || null},
                 fulfillment_type = ${shipping.fulfillment_type},
                 delivery_status = ${shipping.delivery_status},
+                logistics_staff_id = CASE WHEN LOWER(TRIM(COALESCE(${shipping.delivery_status}, ''))) IN ('shipped', 'shipping', 'delivered', 'returned') THEN COALESCE(${(await getStaffSession())?.staffId ?? null}, logistics_staff_id) ELSE logistics_staff_id END,
                 is_ready_to_ship = CASE WHEN ${isAutoReadyToShip} THEN true ELSE is_ready_to_ship END,
                 ready_to_ship_at = CASE WHEN ${isAutoReadyToShip} THEN COALESCE(ready_to_ship_at, NOW()) ELSE ready_to_ship_at END,
                 shipping_date = CASE WHEN ${isNewShip} THEN COALESCE(shipping_date, NOW()) ELSE shipping_date END,
@@ -3563,6 +3564,7 @@ export async function updateSale(saleData: any) {
                 staff_id = ${saleData.staffId || null},
                 fulfillment_type = ${shipping.fulfillment_type},
                 delivery_status = ${shipping.delivery_status},
+                logistics_staff_id = CASE WHEN LOWER(TRIM(COALESCE(${shipping.delivery_status}, ''))) IN ('shipped', 'shipping', 'delivered', 'returned') THEN COALESCE(${(await getStaffSession())?.staffId ?? null}, logistics_staff_id) ELSE logistics_staff_id END,
                 is_ready_to_ship = CASE WHEN ${isAutoReadyToShip} THEN true ELSE is_ready_to_ship END,
                 ready_to_ship_at = CASE WHEN ${isAutoReadyToShip} THEN COALESCE(ready_to_ship_at, NOW()) ELSE ready_to_ship_at END,
                 shipping_date = CASE WHEN ${isNewShip} THEN COALESCE(shipping_date, NOW()) ELSE shipping_date END,
@@ -4257,12 +4259,16 @@ export async function updateSaleDeliveryStatus(
         }
       }
 
+      const returnStaffSession = await getStaffSession()
+      const returnStaffId = returnStaffSession?.staffId ?? null
+
       // Mark sale as Returned and update payment_status to Pending (awaiting refund) without immediate cash flow
       await sql`
         UPDATE sales
         SET delivery_status = 'Returned',
             status = 'Returned',
             payment_status = 'Pending',
+            logistics_staff_id = COALESCE(${returnStaffId}, logistics_staff_id),
             updated_at = NOW()
         WHERE id = ${saleId}
       `
@@ -4303,6 +4309,9 @@ export async function updateSaleDeliveryStatus(
     const newDeliveryStatus = (deliveryStatus || "").trim().toLowerCase()
     const isNewShipping = newDeliveryStatus === "shipping" || newDeliveryStatus === "shipped"
     const isAutoReadyToShip = ["packed", "sent", "direct", "shipped", "shipping", "delivered"].includes(newDeliveryStatus)
+    const isLogisticsTrackedStatus = ["shipped", "delivered", "returned"].includes(newDeliveryStatus)
+    const logisticsStaffSession = isLogisticsTrackedStatus ? await getStaffSession() : null
+    const logisticsStaffId = logisticsStaffSession?.staffId ?? null
 
     const updated = await sql`
       UPDATE sales
@@ -4310,6 +4319,7 @@ export async function updateSaleDeliveryStatus(
           shipped_at = ${shippedAt},
           delivered_at = ${deliveredAt},
           tracking_id = ${targetTrackingId},
+          logistics_staff_id = CASE WHEN ${isLogisticsTrackedStatus} AND ${logisticsStaffId !== null} THEN ${logisticsStaffId} ELSE logistics_staff_id END,
           shipping_date = CASE WHEN ${isNewShipping} THEN COALESCE(shipping_date, NOW()) ELSE shipping_date END,
           is_ready_to_ship = CASE WHEN ${isAutoReadyToShip} THEN true ELSE is_ready_to_ship END,
           ready_to_ship_at = CASE WHEN ${isAutoReadyToShip} THEN COALESCE(ready_to_ship_at, NOW()) ELSE ready_to_ship_at END,
@@ -4624,6 +4634,7 @@ export async function updateSaleFulfillmentDetails(saleId: number, shippingData:
         shipping_pincode = ${shippingData.shippingPincode || null},
         fulfillment_type = ${shippingData.fulfillmentType || 'ship'},
         delivery_status = COALESCE(${shippingData.deliveryStatus}, delivery_status),
+        logistics_staff_id = CASE WHEN LOWER(TRIM(COALESCE(${shippingData.deliveryStatus}, ''))) IN ('shipped', 'shipping', 'delivered', 'returned') THEN COALESCE(${(await getStaffSession())?.staffId ?? null}, logistics_staff_id) ELSE logistics_staff_id END,
         is_ready_to_ship = CASE WHEN ${isAutoReadyToShip} THEN true ELSE is_ready_to_ship END,
         ready_to_ship_at = CASE WHEN ${isAutoReadyToShip} THEN COALESCE(ready_to_ship_at, NOW()) ELSE ready_to_ship_at END,
         shipped_at = COALESCE(shipped_at, ${shippedAt}),
@@ -5177,16 +5188,18 @@ export async function moveSaleToDirectPurchase(input: MoveSaleToDirectPurchaseIn
         `
         await tx`DELETE FROM purchase_items WHERE purchase_id = ${purchaseId}`
       } else {
+        const dropshipStaffSession = await getStaffSession()
+        const dropshipStaffId = dropshipStaffSession?.staffId ?? null
         const purchaseRows = await tx`
           INSERT INTO purchases (
             supplier, total_amount, status, payment_method, purchase_status, purchase_type,
             created_by, device_id, purchase_date, received_amount,
-            courier_charge, courier_charge_percentage, discount, notes
+            courier_charge, courier_charge_percentage, discount, notes, staff_id
           )
           VALUES (
             ${supplier}, ${purchaseTotal}, ${status}, 'Cash', ${purchaseStatus}, 'Dropship',
             ${input.userId}, ${input.deviceId}, NOW(), ${finalPaidAmount},
-            ${courierCharge}, ${courierPct}, ${discount}, ${internalNotes}
+            ${courierCharge}, ${courierPct}, ${discount}, ${internalNotes}, ${dropshipStaffId}
           )
           RETURNING id
         `

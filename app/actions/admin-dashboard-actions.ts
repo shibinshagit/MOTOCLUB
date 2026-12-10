@@ -1394,8 +1394,8 @@ export async function getStaffFinancialModalMetrics(params: {
     const salesCount = Number(row.sales_count || 0)
     const receivedSalesAmount = Number(row.received_sales_amount || 0)
     const cogs = Number(row.total_cogs || 0)
-    const profit = receivedSalesAmount - cogs
     const courierExpense = Number(row.courier_expense || 0)
+    const profit = receivedSalesAmount - cogs - courierExpense
 
     return {
       success: true,
@@ -1422,6 +1422,10 @@ export interface PurchaseManagerModalMetrics {
   totalOrders: number
   totalAmount: number
   deliveredCount: number
+  returnedCount: number
+  returnedAmount: number
+  cancelledCount: number
+  cancelledAmount: number
   currency: string
   suppliers: Array<{
     supplierName: string
@@ -1465,9 +1469,13 @@ export async function getPurchaseManagerModalMetrics(params: {
         : Promise.resolve([]),
       sql`
         SELECT
-          COUNT(*)::int as total_orders,
-          COALESCE(SUM(COALESCE(p.total_amount, 0)), 0)::numeric as total_amount,
-          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) IN ('delivered', 'received') THEN 1 ELSE 0 END), 0)::int as delivered_count
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) IN ('delivered', 'received', 'ordered') THEN 1 ELSE 0 END), 0)::int as total_orders,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) IN ('delivered', 'received', 'ordered') THEN COALESCE(p.received_amount, 0) ELSE 0 END), 0)::numeric as total_amount,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) IN ('delivered', 'received') THEN 1 ELSE 0 END), 0)::int as delivered_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'returned' OR LOWER(TRIM(COALESCE(p.status, ''))) = 'returned' OR EXISTS (SELECT 1 FROM purchase_returns pr WHERE pr.purchase_id = p.id) THEN 1 ELSE 0 END), 0)::int as returned_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'returned' OR LOWER(TRIM(COALESCE(p.status, ''))) = 'returned' OR EXISTS (SELECT 1 FROM purchase_returns pr WHERE pr.purchase_id = p.id) THEN COALESCE(p.received_amount, 0) ELSE 0 END), 0)::numeric as returned_amount,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'cancelled' OR LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'cancelled' THEN 1 ELSE 0 END), 0)::int as cancelled_count,
+          COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(p.status, ''))) = 'cancelled' OR LOWER(TRIM(COALESCE(p.purchase_status, ''))) = 'cancelled' THEN COALESCE(p.received_amount, 0) ELSE 0 END), 0)::numeric as cancelled_amount
         FROM purchases p
         WHERE p.staff_id = ${params.staffId}
           AND (
@@ -1475,7 +1483,6 @@ export async function getPurchaseManagerModalMetrics(params: {
             OR (p.purchase_date IS NULL AND p.created_at >= ${startStr}::timestamp AND p.created_at <= ${endStr}::timestamp)
           )
           AND (${effectiveDeviceId === 0} OR p.device_id = ${effectiveDeviceId})
-          AND LOWER(TRIM(COALESCE(p.status, ''))) != 'cancelled'
       `,
       sql`
         SELECT
@@ -1503,6 +1510,10 @@ export async function getPurchaseManagerModalMetrics(params: {
         totalOrders: Number(row.total_orders || 0),
         totalAmount: Number(row.total_amount || 0),
         deliveredCount: Number(row.delivered_count || 0),
+        returnedCount: Number(row.returned_count || 0),
+        returnedAmount: Number(row.returned_amount || 0),
+        cancelledCount: Number(row.cancelled_count || 0),
+        cancelledAmount: Number(row.cancelled_amount || 0),
         currency,
         suppliers: supplierRows.map((r: any) => ({
           supplierName: String(r.supplier_name || "Unknown Supplier"),
@@ -1560,10 +1571,10 @@ export async function getLogisticsModalMetrics(params: {
     const rows = await sql`
       SELECT
         COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'delivered' THEN 1 ELSE 0 END), 0)::int as delivered_count,
-        COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'shipped' THEN 1 ELSE 0 END), 0)::int as shipped_count,
+        COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) IN ('shipped', 'shipping') THEN 1 ELSE 0 END), 0)::int as shipped_count,
         COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(s.delivery_status, ''))) = 'returned' THEN 1 ELSE 0 END), 0)::int as returned_count
       FROM sales s
-      WHERE s.staff_id = ${params.staffId}
+      WHERE s.logistics_staff_id = ${params.staffId}
         AND (
           (s.sale_date IS NOT NULL AND s.sale_date >= ${startStr}::timestamp AND s.sale_date <= ${endStr}::timestamp)
           OR (s.sale_date IS NULL AND s.created_at >= ${startStr}::timestamp AND s.created_at <= ${endStr}::timestamp)
@@ -1579,7 +1590,7 @@ export async function getLogisticsModalMetrics(params: {
     return {
       success: true,
       data: {
-        totalHandled: deliveredCount + shippedCount,
+        totalHandled: deliveredCount + shippedCount + returnedCount,
         deliveredCount,
         shippedCount,
         returnedCount,
