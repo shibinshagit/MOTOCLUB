@@ -530,7 +530,8 @@ export default function SupplierTab({
     return suppliers.map((supplier) => (
       <Card
         key={supplier.id}
-        className="bg-white hover:shadow-md transition-shadow"
+        onClick={() => handleView(supplier.id)}
+        className="bg-white hover:shadow-md transition-shadow cursor-pointer"
       >
         <CardContent className="p-3 sm:p-4">
           <div className="flex flex-col space-y-3">
@@ -577,16 +578,10 @@ export default function SupplierTab({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center space-x-1 ml-2 sm:ml-4 flex-shrink-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0 text-blue-600 hover:bg-blue-50 cursor-pointer"
-                  onClick={() => handleView(supplier.id)}
-                  title="View Supplier"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                </Button>
+              <div
+                className="flex items-center space-x-1 ml-2 sm:ml-4 flex-shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <Button
                   variant="ghost"
                   size="sm"
