@@ -5,15 +5,13 @@ import { Download, Package, Plus, RefreshCw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import ProductsExcelTable from "@/components/products/products-excel-table"
 import { EXCEL_COLUMN_FILTER_POPOVER_ATTR } from "@/components/sales/excel-column-filter"
@@ -429,24 +427,25 @@ export default function InventoryDrawer({
         />
       ) : null}
 
-      <AlertDialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
-        <AlertDialogContent overlayClassName="z-[70]" className="z-[70]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this product permanently?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This cannot be undone. Products with sales, purchases, stock or other transaction history cannot be
-              deleted, and you will be told if that applies to
-              {selectedProduct?.name ? ` "${selectedProduct.name}"` : " this product"}.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} disabled={isDeleting} className="bg-red-600 hover:bg-red-700">
+      <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
+        <DialogContent overlayClassName="z-[200]" className="z-[200]">
+          <DialogHeader>
+            <DialogTitle>Delete this product?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete
+              {selectedProduct?.name ? ` "${selectedProduct.name}"` : " this product"}?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteModalOpen(false)} disabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button onClick={confirmDelete} disabled={isDeleting} className="bg-red-600 hover:bg-red-700">
               {isDeleting ? "Deleting..." : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

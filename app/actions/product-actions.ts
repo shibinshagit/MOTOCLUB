@@ -389,7 +389,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -441,7 +441,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -590,7 +590,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -641,7 +641,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -789,7 +789,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -806,7 +806,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -850,7 +850,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -866,7 +866,7 @@ export async function getProducts(
                 c.name as category_name
               FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by IN (
+              WHERE p.deleted_at IS NULL AND p.created_by IN (
                 SELECT d2.id
                 FROM devices d1
                 JOIN devices d2 ON d2.company_id = d1.company_id
@@ -922,7 +922,7 @@ export async function getProducts(
           WHERE pds.device_id = ${userId}
           GROUP BY pds.product_id
         ) pd_stock ON pd_stock.product_id = p.id
-        WHERE p.created_by IN (
+        WHERE p.deleted_at IS NULL AND p.created_by IN (
           SELECT d2.id
           FROM devices d1
           JOIN devices d2 ON d2.company_id = d1.company_id
@@ -952,7 +952,7 @@ export async function getProducts(
           WHERE d.company_id = (SELECT company_id FROM devices WHERE id = ${userId})
           GROUP BY pds.product_id
         ) pd_stock ON pd_stock.product_id = p.id
-        WHERE p.created_by IN (
+        WHERE p.deleted_at IS NULL AND p.created_by IN (
           SELECT d2.id
           FROM devices d1
           JOIN devices d2 ON d2.company_id = d1.company_id
@@ -1259,7 +1259,7 @@ export async function getPaginatedProducts({
             sql`
               SELECT COUNT(*)::int as total FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND p.category_id = ${categoryId}
               AND (
                 REPLACE(LOWER(p.name), ' ', '') LIKE ${searchPattern} OR
@@ -1306,7 +1306,7 @@ export async function getPaginatedProducts({
                 WHERE pds.device_id = ${userId}
                 GROUP BY pds.product_id
               ) pd_stock ON pd_stock.product_id = p.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND p.category_id = ${categoryId}
               AND (
                 REPLACE(LOWER(p.name), ' ', '') LIKE ${searchPattern} OR
@@ -1356,7 +1356,7 @@ export async function getPaginatedProducts({
             sql`
               SELECT COUNT(*)::int as total FROM products p
               LEFT JOIN product_categories c ON p.category_id = c.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND (
                 REPLACE(LOWER(p.name), ' ', '') LIKE ${searchPattern} OR
                 LOWER(p.name) LIKE ${rawSearchPattern} OR
@@ -1402,7 +1402,7 @@ export async function getPaginatedProducts({
                 WHERE pds.device_id = ${userId}
                 GROUP BY pds.product_id
               ) pd_stock ON pd_stock.product_id = p.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND (
                 REPLACE(LOWER(p.name), ' ', '') LIKE ${searchPattern} OR
                 LOWER(p.name) LIKE ${rawSearchPattern} OR
@@ -1613,7 +1613,7 @@ export async function getPaginatedProducts({
           const [countRes, prods] = await Promise.all([
             sql`
               SELECT COUNT(*)::int as total FROM products p
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND p.category_id = ${categoryId}
             `,
             sql`
@@ -1634,7 +1634,7 @@ export async function getPaginatedProducts({
                 WHERE pds.device_id = ${userId}
                 GROUP BY pds.product_id
               ) pd_stock ON pd_stock.product_id = p.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               AND p.category_id = ${categoryId}
               ORDER BY 
                 CASE WHEN COALESCE(pb_stock.total_stock, pd_stock.total_stock, 0) > 0 THEN 1 ELSE 0 END DESC,
@@ -1649,7 +1649,7 @@ export async function getPaginatedProducts({
           const [countRes, prods] = await Promise.all([
             sql`
               SELECT COUNT(*)::int as total FROM products p
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
             `,
             sql`
               SELECT p.*, c.name as category_name
@@ -1669,7 +1669,7 @@ export async function getPaginatedProducts({
                 WHERE pds.device_id = ${userId}
                 GROUP BY pds.product_id
               ) pd_stock ON pd_stock.product_id = p.id
-              WHERE p.created_by = ANY(${companyDeviceIds})
+              WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
               ORDER BY 
                 CASE WHEN COALESCE(pb_stock.total_stock, pd_stock.total_stock, 0) > 0 THEN 1 ELSE 0 END DESC,
                 COALESCE(pb_stock.total_stock, pd_stock.total_stock, 0) DESC,
@@ -1949,7 +1949,7 @@ export async function getProductSearchSuggestions(
           SELECT p.id, p.name, p.category, p.company_name, p.price, p.mrp, p.msp
           FROM products p
           LEFT JOIN product_categories c ON p.category_id = c.id
-          WHERE p.created_by = ANY(${companyDeviceIds})
+          WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
           AND (
             (${categoryId}::int IS NOT NULL AND p.category_id = ${categoryId}) OR
             (${catNameLower}::text IS NOT NULL AND (LOWER(COALESCE(p.category, '')) = ${catNameLower} OR LOWER(COALESCE(c.name, '')) = ${catNameLower}))
@@ -1979,7 +1979,7 @@ export async function getProductSearchSuggestions(
         ` : sql`
           SELECT p.id, p.name, p.category, p.company_name, p.price, p.mrp, p.msp
           FROM products p
-          WHERE p.created_by = ANY(${companyDeviceIds})
+          WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
           AND (
             LOWER(p.name) LIKE ${searchPattern} OR
             LOWER(COALESCE(p.category, '')) LIKE ${searchPattern} OR
@@ -2011,7 +2011,7 @@ export async function getProductSearchSuggestions(
             UNION
             SELECT p.category_id as c_id, p.category as c_name
             FROM products p
-            WHERE p.created_by = ANY(${companyDeviceIds})
+            WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
             AND p.category IS NOT NULL AND p.category != '' AND LOWER(p.category) LIKE ${searchPattern}
           ) sub
           LIMIT 3
@@ -2019,7 +2019,7 @@ export async function getProductSearchSuggestions(
         sql`
           SELECT DISTINCT p.company_name as name
           FROM products p
-          WHERE p.created_by = ANY(${companyDeviceIds})
+          WHERE p.deleted_at IS NULL AND p.created_by = ANY(${companyDeviceIds})
           AND p.company_name IS NOT NULL AND p.company_name != '' AND LOWER(p.company_name) LIKE ${searchPattern}
           LIMIT 3
         `
@@ -2093,7 +2093,7 @@ export async function getProductSearchSuggestions(
         SELECT DISTINCT c_id, c_name as name FROM (
           SELECT c.id as c_id, c.name as c_name FROM product_categories c WHERE LOWER(c.name) LIKE ${searchPattern}
           UNION
-          SELECT p.category_id as c_id, p.category as c_name FROM products p WHERE p.category IS NOT NULL AND p.category != '' AND LOWER(p.category) LIKE ${searchPattern}
+          SELECT p.category_id as c_id, p.category as c_name FROM products p WHERE p.deleted_at IS NULL AND p.category IS NOT NULL AND p.category != '' AND LOWER(p.category) LIKE ${searchPattern}
         ) sub
         LIMIT 3
       `
@@ -2166,7 +2166,7 @@ export async function getTrendingProducts(userId?: number) {
             WHERE pds.device_id = ${userId}
             GROUP BY pds.product_id
           ) pd_stock ON pd_stock.product_id = p.id
-          WHERE p.trending = true
+          WHERE p.deleted_at IS NULL AND p.trending = true
           AND (
             p.created_by = ANY(${companyDeviceIds})
             OR p.created_by = ${userId}
@@ -2180,7 +2180,7 @@ export async function getTrendingProducts(userId?: number) {
             c.name as category_name
           FROM products p
           LEFT JOIN product_categories c ON p.category_id = c.id
-          WHERE p.trending = true
+          WHERE p.deleted_at IS NULL AND p.trending = true
           ORDER BY p.updated_at DESC, p.created_at DESC
         `
 
@@ -2284,12 +2284,14 @@ async function checkProductDuplicates(name: string, barcode: string | null, user
         ? await sql`
             SELECT id FROM products
             WHERE LOWER(name) = LOWER(${name})
+            AND deleted_at IS NULL
             AND id != ${excludeId}
             LIMIT 1
           `
         : await sql`
             SELECT id FROM products
             WHERE LOWER(name) = LOWER(${name})
+            AND deleted_at IS NULL
             LIMIT 1
           `
 
@@ -2306,12 +2308,14 @@ async function checkProductDuplicates(name: string, barcode: string | null, user
           ? await sql`
               SELECT id FROM products
               WHERE barcode = ${barcode}
+              AND deleted_at IS NULL
               AND id != ${excludeId}
               LIMIT 1
             `
           : await sql`
               SELECT id FROM products
               WHERE barcode = ${barcode}
+              AND deleted_at IS NULL
               LIMIT 1
             `
 
@@ -2333,6 +2337,7 @@ async function checkProductDuplicates(name: string, barcode: string | null, user
       nameQuery = await sql`
         SELECT id FROM products 
         WHERE LOWER(name) = LOWER(${name}) 
+        AND deleted_at IS NULL
         AND created_by IN (
           SELECT d2.id
           FROM devices d1
@@ -2346,6 +2351,7 @@ async function checkProductDuplicates(name: string, barcode: string | null, user
       nameQuery = await sql`
         SELECT id FROM products 
         WHERE LOWER(name) = LOWER(${name}) 
+        AND deleted_at IS NULL
         AND created_by IN (
           SELECT d2.id
           FROM devices d1
@@ -3299,14 +3305,15 @@ export async function deleteProduct(id: number) {
       }
     }
 
-    await sql.begin("isolation level serializable", async (tx: any) => {
+    const outcome = await sql.begin("isolation level serializable", async (tx: any) => {
       // 1. Ownership: the product must belong to the actor's company (platform admins may act on any)
       const owned =
         actor.kind === "platform_admin"
-          ? await tx`SELECT id FROM products WHERE id = ${id} FOR UPDATE`
+          ? await tx`SELECT id FROM products WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`
           : await tx`
               SELECT p.id FROM products p
               WHERE p.id = ${id}
+                AND p.deleted_at IS NULL
                 AND p.created_by IN (
                   SELECT d2.id FROM devices d1 JOIN devices d2 ON d2.company_id = d1.company_id WHERE d1.id = ${actor.deviceId}
                 )
@@ -3332,8 +3339,8 @@ export async function deleteProduct(id: number) {
           (SELECT COUNT(DISTINCT order_id) + COUNT(*) FILTER (WHERE order_id IS NULL) FROM order_items WHERE menu_item_id = ${id} OR variant_id IN (SELECT id FROM v))::int AS ecommerce_orders,
           (SELECT COUNT(*) FROM sale_batch_allocations WHERE batch_id IN (SELECT id FROM b))::int AS batch_allocations,
           (SELECT COUNT(*) FROM product_stock_history WHERE product_id = ${id} AND COALESCE(quantity, 0) <> 0)::int AS stock_movements,
-          (SELECT COUNT(*) FROM product_device_stock WHERE product_id = ${id} AND stock <> 0)::int AS legacy_stock_rows,
-          (SELECT COUNT(*) FROM product_batch_device_stock WHERE batch_id IN (SELECT id FROM b) AND stock <> 0)::int AS batch_stock_rows
+          (SELECT COUNT(*) FROM (SELECT device_id FROM product_device_stock WHERE product_id = ${id} GROUP BY device_id HAVING COALESCE(SUM(stock), 0) > 0) s)::int AS legacy_stock_rows,
+          (SELECT COUNT(*) FROM (SELECT device_id FROM product_batch_device_stock WHERE batch_id IN (SELECT id FROM b) GROUP BY device_id HAVING COALESCE(SUM(stock), 0) > 0) s)::int AS batch_stock_rows
       `
       const stockRows = Number(dep.legacy_stock_rows) + Number(dep.batch_stock_rows)
       const historyKeys = [
@@ -3343,22 +3350,21 @@ export async function deleteProduct(id: number) {
       const blockers: Record<string, number> = {}
       for (const key of historyKeys) if (Number(dep[key]) > 0) blockers[key] = Number(dep[key])
 
-      if (Object.keys(blockers).length > 0) {
-        throw new ProductDeleteBlocked(
-          "HAS_HISTORY",
-          "Product cannot be permanently deleted because it has historical business records. Its record must be retained so sales, purchases, inventory and reports remain accurate. " +
-            Object.entries(blockers)
-              .map(([k, n]) => `${k.charAt(0).toUpperCase()}${k.slice(1).replace(/_/g, " ")}: ${n}`)
-              .join(", "),
-          blockers,
-        )
-      }
       if (stockRows > 0) {
         throw new ProductDeleteBlocked(
           "HAS_STOCK",
           "Product cannot be deleted while stock exists. Adjust or transfer the stock first.",
           { stock: stockRows },
         )
+      }
+
+      if (Object.keys(blockers).length > 0) {
+        await tx`
+          UPDATE products
+          SET deleted_at = NOW(), own_ecom_status = 'inactive'
+          WHERE id = ${id}
+        `
+        return { softDeleted: true }
       }
 
       // 3. Nothing depends on it: remove its own master data (all zero-stock / zero-movement rows)
@@ -3377,9 +3383,16 @@ export async function deleteProduct(id: number) {
       await tx`DELETE FROM product_device_stock WHERE product_id = ${id}`
       await tx`DELETE FROM product_variants WHERE product_id = ${id}`
       await tx`DELETE FROM products WHERE id = ${id}`
+      return { softDeleted: false }
     })
 
-    return { success: true, message: "Product deleted successfully" }
+    return {
+      success: true,
+      softDeleted: outcome.softDeleted,
+      message: outcome.softDeleted
+        ? "Product archived successfully (historical records preserved)"
+        : "Product deleted successfully",
+    }
   } catch (error: any) {
     if (error instanceof ProductDeleteBlocked) {
       return { success: false, code: error.code, message: error.message, blockers: error.blockers }
@@ -3921,7 +3934,7 @@ export async function getProductByBarcode(barcode: string, userId?: number) {
             c.name as category_name
           FROM products p
           LEFT JOIN product_categories c ON p.category_id = c.id
-          WHERE p.barcode = ${barcode}
+          WHERE p.deleted_at IS NULL AND p.barcode = ${barcode}
           AND p.created_by IN (
             SELECT d2.id
             FROM devices d1
@@ -3935,7 +3948,7 @@ export async function getProductByBarcode(barcode: string, userId?: number) {
             c.name as category_name
           FROM products p
           LEFT JOIN product_categories c ON p.category_id = c.id
-          WHERE p.barcode = ${barcode}
+          WHERE p.deleted_at IS NULL AND p.barcode = ${barcode}
         `
 
     if (result.length === 0) {
@@ -3997,7 +4010,7 @@ export async function getUserProducts(userId: number) {
         c.name as category_name
       FROM products p
       LEFT JOIN product_categories c ON p.category_id = c.id
-      WHERE p.created_by IN (
+      WHERE p.deleted_at IS NULL AND p.created_by IN (
         SELECT d2.id
         FROM devices d1
         JOIN devices d2 ON d2.company_id = d1.company_id
@@ -4025,7 +4038,7 @@ export async function getUserProducts(userId: number) {
           ), 0)
         ) AS stock
       FROM products p
-      WHERE p.created_by IN (
+      WHERE p.deleted_at IS NULL AND p.created_by IN (
         SELECT d2.id
         FROM devices d1
         JOIN devices d2 ON d2.company_id = d1.company_id

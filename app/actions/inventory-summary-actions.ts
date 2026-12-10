@@ -61,7 +61,8 @@ export async function getInventoryValuationSummary(
       company_products AS (
         SELECT p.id, p.wholesale_price, p.mrp, p.price
         FROM products p
-        WHERE p.created_by IN (
+        WHERE p.deleted_at IS NULL
+          AND p.created_by IN (
           SELECT d2.id FROM devices d1 JOIN devices d2 ON d2.company_id = d1.company_id WHERE d1.id = ${deviceId}
         )
       ),
