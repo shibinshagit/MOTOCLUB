@@ -160,7 +160,8 @@ export async function getStaffInventoryStats() {
           WHERE pbds.device_id = ${deviceId}
         ) s GROUP BY product_id
       ) ds ON ds.product_id = p.id
-      WHERE p.created_by IN (
+      WHERE p.deleted_at IS NULL
+        AND p.created_by IN (
         SELECT id FROM devices WHERE company_id = ${session.companyId || sql`(SELECT company_id FROM devices WHERE id = ${deviceId})`}
       )
     `

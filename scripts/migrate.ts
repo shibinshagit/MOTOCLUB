@@ -1198,6 +1198,8 @@ async function upgradeLegacyColumns() {
     ["products.has_variants", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS has_variants BOOLEAN DEFAULT false NOT NULL`],
     ["products.is_batch_managed", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS is_batch_managed BOOLEAN DEFAULT false NOT NULL`],
     ["products.mrp", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS mrp DECIMAL(12, 2) DEFAULT 0`],
+    ["products.deleted_at", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ DEFAULT NULL`],
+    ["products.deleted_at_idx", () => sql`CREATE INDEX IF NOT EXISTS idx_products_active ON products (id) WHERE deleted_at IS NULL`],
     ["products.mrp_backfill", () => sql`
       UPDATE products p
       SET mrp = pv.mrp

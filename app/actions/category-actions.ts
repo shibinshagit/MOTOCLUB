@@ -197,7 +197,7 @@ export async function deleteCategory(id: number) {
   try {
     // Check if category is used in any products
     console.log("Checking if category is used in products...")
-    const products = await sql`SELECT id FROM products WHERE category_id = ${id}`
+    const products = await sql`SELECT id FROM products WHERE category_id = ${id} AND deleted_at IS NULL`
     console.log(`Found ${products.length} products using this category`)
 
     if (products.length > 0) {
