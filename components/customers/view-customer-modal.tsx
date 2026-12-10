@@ -13,6 +13,7 @@ import { openCustomerWhatsApp } from "@/lib/whatsapp-utils"
 import { formatCurrency as formatMoney } from "@/lib/utils"
 import { useSelector } from "react-redux"
 import { selectDeviceCurrency } from "@/store/slices/deviceSlice"
+import ViewSaleModal from "@/components/sales/view-sale-modal"
 
 interface ViewCustomerModalProps {
   isOpen: boolean
@@ -30,6 +31,8 @@ export default function ViewCustomerModal({ isOpen, onClose, customer, companyId
   const [totalAmount, setTotalAmount] = useState(0)
   const [totalCredit, setTotalCredit] = useState(0)
   const [totalBalance, setTotalBalance] = useState(0)
+  const [selectedSaleId, setSelectedSaleId] = useState<number | null>(null)
+  const [isViewSaleModalOpen, setIsViewSaleModalOpen] = useState(false)
   const currency = useSelector(selectDeviceCurrency)
 
   useEffect(() => {
@@ -140,6 +143,7 @@ export default function ViewCustomerModal({ isOpen, onClose, customer, companyId
   const customerType = getCustomerType(customer?.order_count || 0)
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto bg-gray-50">
         <DialogHeader className="pb-6">
@@ -404,7 +408,11 @@ export default function ViewCustomerModal({ isOpen, onClose, customer, companyId
                     return (
                       <div
                         key={sale.id}
-                        className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors"
+                        onClick={() => {
+                          setSelectedSaleId(sale.id)
+                          setIsViewSaleModalOpen(true)
+                        }}
+                        className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
                       >
                         <div className="flex-1">
                           <div className="flex items-center gap-3 mb-2">
@@ -473,5 +481,16 @@ export default function ViewCustomerModal({ isOpen, onClose, customer, companyId
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ViewSaleModal
+      isOpen={isViewSaleModalOpen}
+      onClose={() => {
+        setIsViewSaleModalOpen(false)
+        setSelectedSaleId(null)
+      }}
+      saleId={selectedSaleId}
+      currency={currency}
+    />
+    </>
   )
 }
