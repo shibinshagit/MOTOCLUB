@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/use-toast"
 import { notifyError, notifySuccess } from "@/lib/notifications"
 import { updateStaffProductMedia, getStaffProductMedia } from "@/app/actions/staff-inventory-actions"
+import {
+  parseProductMedia,
+  sortProductMedia,
+  syncLegacyMediaFields,
+  type ProductMediaItem,
+} from "@/lib/product-media"
 import { uploadProductFileFromClient } from "@/lib/blob-client-upload"
 import {
   compressImageForUpload,
@@ -42,6 +48,7 @@ export default function StaffMediaEditModal({
 
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
+  const [mediaItems, setMediaItems] = useState<ProductMediaItem[]>([])
   const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [imageUploadProgress, setImageUploadProgress] = useState(0)
   const [imageUploadStatus, setImageUploadStatus] = useState("")
@@ -71,10 +78,11 @@ export default function StaffMediaEditModal({
     if (urls.length === 0 && product.image_url) {
       urls = [product.image_url]
     }
-    setImageUrls(urls.slice(0, 4))
+    setImageUrls(urls)
 
     const vUrl = typeof product.video_url === "string" && product.video_url.trim() ? product.video_url.trim() : null
     setVideoUrl(vUrl)
+    setMediaItems(parseProductMedia(product))
 
     // The product object can be stale list state (another user may have saved media since it was loaded),
     // and saving writes the whole media set, so always start from what the database holds now.
@@ -83,6 +91,9 @@ export default function StaffMediaEditModal({
       if (cancelled || !res.success) return
       setImageUrls(res.media.image_urls)
       setVideoUrl(res.media.video_url)
+      if (Array.isArray(res.media.media_items)) {
+        setMediaItems(sortProductMedia(res.media.media_items))
+      }
     })
     return () => {
       cancelled = true
@@ -93,14 +104,7 @@ export default function StaffMediaEditModal({
     const files = Array.from(e.target.files || [])
     if (!files.length || !product) return
 
-    const maxCanAdd = 4 - imageUrls.length
-    if (maxCanAdd <= 0) {
-      notifyError(toast, "Maximum 4 images allowed per product.", "Limit reached")
-      if (imageInputRef.current) imageInputRef.current.value = ""
-      return
-    }
-
-    const filesToUpload = files.slice(0, maxCanAdd)
+    const filesToUpload = files
     setIsUploadingImage(true)
     setImageUploadProgress(0)
     setImageUploadStatus("Optimizing images...")
@@ -176,7 +180,13 @@ export default function StaffMediaEditModal({
       const validUrls = newUrls.filter((u): u is string => typeof u === "string" && !!u)
 
       if (validUrls.length > 0) {
-        setImageUrls((prev) => [...prev, ...validUrls].slice(0, 4))
+        setImageUrls((prev) => [...prev, ...validUrls])
+        setMediaItems((prev) =>
+          sortProductMedia([
+            ...prev,
+            ...validUrls.map((url) => ({ url, type: "image" as const, priority: 1 as const })),
+          ])
+        )
         notifySuccess(toast, `Uploaded ${validUrls.length} image${validUrls.length > 1 ? "s" : ""}.`)
       }
     } catch (error) {
@@ -229,6 +239,12 @@ export default function StaffMediaEditModal({
       )
       if (uploadedUrl) {
         setVideoUrl(uploadedUrl)
+        setMediaItems((prev) =>
+          sortProductMedia([
+            ...prev,
+            { url: uploadedUrl, type: "video", priority: 1 },
+          ])
+        )
         notifySuccess(toast, "Product video uploaded successfully.")
       }
     } catch (error) {
@@ -246,11 +262,34 @@ export default function StaffMediaEditModal({
     }
   }
 
+  const handleTogglePriority = (url: string) => {
+    setMediaItems((prev) =>
+      sortProductMedia(
+        prev.map((item) =>
+          item.url === url ? { ...item, priority: item.priority === 1 ? 2 : 1 } : item
+        )
+      )
+    )
+  }
+
+  const handleRemoveMediaItem = (url: string) => {
+    setMediaItems((prev) => prev.filter((item) => item.url !== url))
+    setImageUrls((prev) => prev.filter((u) => u !== url))
+    if (videoUrl === url) setVideoUrl(null)
+  }
+
   const handleRemoveImage = (index: number) => {
+    const targetUrl = imageUrls[index]
     setImageUrls((prev) => prev.filter((_, i) => i !== index))
+    if (targetUrl) {
+      setMediaItems((prev) => prev.filter((item) => item.url !== targetUrl))
+    }
   }
 
   const handleRemoveVideo = () => {
+    if (videoUrl) {
+      setMediaItems((prev) => prev.filter((item) => item.url !== videoUrl))
+    }
     setVideoUrl(null)
   }
 
@@ -258,7 +297,8 @@ export default function StaffMediaEditModal({
     if (!product) return
 
     startTransition(async () => {
-      const res = await updateStaffProductMedia(product.id, imageUrls, videoUrl)
+      const legacy = syncLegacyMediaFields(mediaItems)
+      const res = await updateStaffProductMedia(product.id, legacy.image_urls, legacy.video_url, mediaItems)
       if (res.success && res.product) {
         notifySuccess(toast, "Product photos and videos updated successfully.")
         if (onSuccess) {
@@ -351,38 +391,51 @@ export default function StaffMediaEditModal({
 
             {/* Photo Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-              {imageUrls.map((url, idx) => (
-                <div
-                  key={`${url}-${idx}`}
-                  className="relative group rounded-lg border border-slate-200 overflow-hidden bg-slate-100 aspect-square shadow-sm"
-                >
-                  <img
-                    src={url}
-                    alt={`Photo ${idx + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+              {mediaItems
+                .filter((item) => item.type === "image")
+                .map((item, idx) => (
+                  <div
+                    key={`${item.url}-${idx}`}
+                    className="relative group rounded-lg border border-slate-200 overflow-hidden bg-slate-100 aspect-square shadow-sm"
+                  >
+                    <img
+                      src={item.url}
+                      alt={`Photo ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
                     <button
                       type="button"
-                      onClick={() => handleRemoveImage(idx)}
+                      onClick={() => handleTogglePriority(item.url)}
                       disabled={isPending}
-                      className="p-1.5 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors shadow"
-                      title="Delete photo"
+                      title="Click to toggle Priority 1 / 2"
+                      className={cn(
+                        "absolute top-1.5 right-1.5 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow transition-transform hover:scale-105",
+                        item.priority === 1 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+                      )}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {item.priority}
                     </button>
+                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMediaItem(item.url)}
+                        disabled={isPending}
+                        className="p-1.5 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors shadow"
+                        title="Delete photo"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {idx === 0 && (
+                      <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] font-medium px-1.5 py-0.5 rounded backdrop-blur-sm">
+                        Primary
+                      </span>
+                    )}
                   </div>
-                  {idx === 0 && (
-                    <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] font-medium px-1.5 py-0.5 rounded backdrop-blur-sm">
-                      Primary
-                    </span>
-                  )}
-                </div>
-              ))}
+                ))}
 
-              {imageUrls.length < 4 && (
-                <button
-                  type="button"
+              <button
+                type="button"
                   disabled={isUploadingImage || isPending}
                   onClick={() => imageInputRef.current?.click()}
                   className={cn(
@@ -399,7 +452,6 @@ export default function StaffMediaEditModal({
                     {isUploadingImage ? "Uploading..." : "Click to upload"}
                   </span>
                 </button>
-              )}
             </div>
           </div>
 
@@ -415,23 +467,21 @@ export default function StaffMediaEditModal({
                   Upload a demonstration or showcase video (MP4, WebM, max 50MB)
                 </p>
               </div>
-              {!videoUrl && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isUploadingVideo || isPending}
-                  onClick={() => videoInputRef.current?.click()}
-                  className="h-10 w-full shrink-0 border-indigo-200 text-indigo-700 hover:bg-indigo-50 sm:h-8 sm:w-auto"
-                >
-                  {isUploadingVideo ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5 mr-1.5" />
-                  )}
-                  Add Video
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isUploadingVideo || isPending}
+                onClick={() => videoInputRef.current?.click()}
+                className="h-10 w-full shrink-0 border-indigo-200 text-indigo-700 hover:bg-indigo-50 sm:h-8 sm:w-auto"
+              >
+                {isUploadingVideo ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                Add Video
+              </Button>
               <input
                 ref={videoInputRef}
                 type="file"
@@ -459,23 +509,41 @@ export default function StaffMediaEditModal({
               </div>
             )}
 
-            {videoUrl ? (
-              <div className="relative rounded-lg border border-slate-200 overflow-hidden bg-slate-900 pt-2">
-                <video controls className="w-full max-h-48 rounded-b-lg object-contain">
-                  <source src={videoUrl} />
-                  Your browser does not support the video tag.
-                </video>
-                <div className="absolute top-2 right-2 z-10">
-                  <button
-                    type="button"
-                    onClick={handleRemoveVideo}
-                    disabled={isPending}
-                    className="p-1.5 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors shadow"
-                    title="Remove video"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+            {mediaItems.filter((item) => item.type === "video").length > 0 ? (
+              <div className="space-y-3">
+                {mediaItems
+                  .filter((item) => item.type === "video")
+                  .map((item, idx) => (
+                    <div key={`${item.url}-${idx}`} className="relative rounded-lg border border-slate-200 overflow-hidden bg-slate-900 pt-2">
+                      <video controls className="w-full max-h-48 rounded-b-lg object-contain">
+                        <source src={item.url} />
+                        Your browser does not support the video tag.
+                      </video>
+                      <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePriority(item.url)}
+                          disabled={isPending}
+                          title="Click to toggle Priority 1 / 2"
+                          className={cn(
+                            "rounded px-2 py-1 text-[11px] font-bold text-white shadow transition-transform hover:scale-105",
+                            item.priority === 1 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+                          )}
+                        >
+                          Priority {item.priority}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMediaItem(item.url)}
+                          disabled={isPending}
+                          className="p-1.5 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors shadow"
+                          title="Remove video"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
               </div>
             ) : (
               <button

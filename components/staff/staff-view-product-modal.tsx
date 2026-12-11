@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { cn } from "@/lib/utils"
+import { parseProductMedia } from "@/lib/product-media"
 import { parseProductLinks, getEcommerceProductUrl } from "@/lib/product-links"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ShareProductButton } from "@/components/shared/share-product-button"
@@ -386,7 +387,9 @@ export default function StaffViewProductModal({
 
                 {/* Thumbnails & Video Toggle Toolbar */}
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
-                  {mediaImageUrls.map((url, idx) => (
+                  {mediaImageUrls.map((url, idx) => {
+                    const itemPriority = parseProductMedia(activeProduct).find((m) => m.url === url)?.priority ?? 1
+                    return (
                     <button
                       key={`${url}-${idx}`}
                       type="button"
@@ -395,15 +398,23 @@ export default function StaffViewProductModal({
                         setActiveMediaTab("images")
                       }}
                       className={cn(
-                        "h-14 w-14 rounded-xl overflow-hidden border-2 bg-white shrink-0 transition-all p-0.5",
+                        "relative h-14 w-14 rounded-xl overflow-hidden border-2 bg-white shrink-0 transition-all p-0.5",
                         activeMediaTab === "images" && selectedImageIndex === idx
                           ? "border-violet-600 ring-2 ring-violet-500/20 shadow-sm scale-105"
                           : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"
                       )}
                     >
                       <img src={url} alt="" className="h-full w-full object-cover rounded-lg" />
+                      <span
+                        className={cn(
+                          "absolute top-0.5 right-0.5 rounded px-1 text-[9px] font-bold text-white shadow",
+                          itemPriority === 1 ? "bg-emerald-600" : "bg-amber-600"
+                        )}
+                      >
+                        {itemPriority}
+                      </span>
                     </button>
-                  ))}
+                  )})}
 
                   {mediaVideoUrl && (
                     <button

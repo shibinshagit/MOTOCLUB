@@ -1,6 +1,12 @@
 "use server"
 
 import { sql, getLastError } from "@/lib/db"
+import {
+  parseProductMedia,
+  sanitizeMediaItems,
+  syncLegacyMediaFields,
+  type ProductMediaItem,
+} from "@/lib/product-media"
 import { getStaffSession } from "@/lib/staff-session"
 import { getServerActor } from "@/lib/device-access"
 import { getPaginatedProducts } from "@/app/actions/product-actions"
@@ -227,7 +233,7 @@ export async function getStaffProductMedia(productId: number) {
     if (!productId || typeof productId !== "number") return { success: false as const, message: "Invalid product ID" }
 
     const rows = await sql`
-      SELECT p.id, p.image_url, p.image_urls, p.video_url
+      SELECT p.id, p.image_url, p.image_urls, p.video_url, p.media_items
       FROM products p
       WHERE p.id = ${productId}
         AND (${scope.companyId}::int IS NULL OR p.created_by IN (SELECT d.id FROM devices d WHERE d.company_id = ${scope.companyId}))
@@ -239,6 +245,7 @@ export async function getStaffProductMedia(productId: number) {
       media: {
         image_urls: parseImageUrls(r.image_urls, r.image_url),
         video_url: typeof r.video_url === "string" && r.video_url.trim() ? r.video_url.trim() : null,
+        media_items: parseProductMedia(r),
       },
     }
   } catch (error) {
@@ -250,7 +257,8 @@ export async function getStaffProductMedia(productId: number) {
 export async function updateStaffProductMedia(
   productId: number,
   imageUrls: string[],
-  videoUrl?: string | null
+  videoUrl?: string | null,
+  mediaItems?: ProductMediaItem[]
 ) {
   try {
     const scope = await resolveMediaScope()
@@ -262,24 +270,34 @@ export async function updateStaffProductMedia(
       return { success: false, message: "Invalid product ID" }
     }
 
-    const cleanImageUrls = Array.isArray(imageUrls)
-      ? imageUrls.filter((url) => typeof url === "string" && url.trim().length > 0).slice(0, 4)
-      : []
+    let cleanMediaItems: ProductMediaItem[] = []
+    if (Array.isArray(mediaItems)) {
+      cleanMediaItems = sanitizeMediaItems(mediaItems)
+    } else {
+      const cleanImageUrls = Array.isArray(imageUrls)
+        ? imageUrls.filter((url) => typeof url === "string" && url.trim().length > 0)
+        : []
+      const cleanVideoUrl = typeof videoUrl === "string" && videoUrl.trim().length > 0 ? videoUrl.trim() : null
+      cleanMediaItems = [
+        ...cleanImageUrls.map((url) => ({ url: url.trim(), type: "image" as const, priority: 1 as const })),
+        ...(cleanVideoUrl ? [{ url: cleanVideoUrl, type: "video" as const, priority: 1 as const }] : []),
+      ]
+    }
 
-    const cleanVideoUrl = typeof videoUrl === "string" && videoUrl.trim().length > 0 ? videoUrl.trim() : null
-    const primaryImageUrl = cleanImageUrls[0] || null
+    const legacy = syncLegacyMediaFields(cleanMediaItems)
 
     // Only the media columns change, and only for a product of the caller's own company
     const result = await sql`
       UPDATE products
       SET
-        image_url = ${primaryImageUrl},
-        image_urls = ${JSON.stringify(cleanImageUrls)}::text::jsonb,
-        video_url = ${cleanVideoUrl},
+        image_url = ${legacy.image_url},
+        image_urls = ${JSON.stringify(legacy.image_urls)}::text::jsonb,
+        video_url = ${legacy.video_url},
+        media_items = ${JSON.stringify(cleanMediaItems)}::text::jsonb,
         updated_at = NOW()
       WHERE id = ${productId}
         AND (${scope.companyId}::int IS NULL OR created_by IN (SELECT d.id FROM devices d WHERE d.company_id = ${scope.companyId}))
-      RETURNING id, image_url, image_urls, video_url
+      RETURNING id, image_url, image_urls, video_url, media_items
     `
 
     if (result.length === 0) {
@@ -298,6 +316,7 @@ export async function updateStaffProductMedia(
         image_url: result[0].image_url,
         image_urls: parseImageUrls(result[0].image_urls, result[0].image_url),
         video_url: result[0].video_url,
+        media_items: parseProductMedia(result[0]),
       },
     }
   } catch (error) {

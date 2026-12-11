@@ -218,6 +218,7 @@ async function createTables() {
         image_url TEXT,
         image_urls JSONB DEFAULT '[]',
         video_url TEXT,
+        media_items JSONB DEFAULT '[]'::jsonb,
         amazon_status VARCHAR(20) DEFAULT 'not_listed',
         flipkart_status VARCHAR(20) DEFAULT 'not_listed',
         meesho_status VARCHAR(20) DEFAULT 'not_listed',
@@ -1178,6 +1179,35 @@ async function upgradeLegacyColumns() {
     ["devices.admin_pages", () => sql`ALTER TABLE devices ADD COLUMN IF NOT EXISTS admin_pages TEXT`],
     ["products.image_urls", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_urls JSONB DEFAULT '[]'`],
     ["products.video_url", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS video_url TEXT`],
+    ["products.media_items", () => sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS media_items JSONB DEFAULT '[]'::jsonb`],
+    ["products.media_items_backfill", () => sql`
+      UPDATE products
+      SET media_items = (
+        SELECT COALESCE(jsonb_agg(item), '[]'::jsonb)
+        FROM (
+          SELECT jsonb_build_object('url', TRIM(img_url), 'type', 'image', 'priority', 1) AS item
+          FROM (
+            SELECT jsonb_array_elements_text(
+              CASE
+                WHEN jsonb_typeof(image_urls) = 'array' AND jsonb_array_length(image_urls) > 0 THEN image_urls
+                WHEN image_url IS NOT NULL AND TRIM(image_url) != '' THEN jsonb_build_array(TRIM(image_url))
+                ELSE '[]'::jsonb
+              END
+            ) AS img_url
+          ) imgs
+          WHERE TRIM(img_url) != ''
+          UNION ALL
+          SELECT jsonb_build_object('url', TRIM(video_url), 'type', 'video', 'priority', 1) AS item
+          WHERE video_url IS NOT NULL AND TRIM(video_url) != ''
+        ) combined
+      )
+      WHERE (media_items IS NULL OR media_items = '[]'::jsonb)
+        AND (
+          (jsonb_typeof(image_urls) = 'array' AND jsonb_array_length(image_urls) > 0)
+          OR (image_url IS NOT NULL AND TRIM(image_url) != '')
+          OR (video_url IS NOT NULL AND TRIM(video_url) != '')
+        )
+    `],
     ["return_requests.images", () => sql`ALTER TABLE return_requests ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb`],
     ["return_requests.items", () => sql`ALTER TABLE return_requests ADD COLUMN IF NOT EXISTS items JSONB DEFAULT '[]'::jsonb`],
     ["return_requests.customer_id", () => sql`ALTER TABLE return_requests ADD COLUMN IF NOT EXISTS customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL`],

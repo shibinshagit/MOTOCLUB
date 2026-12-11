@@ -10,6 +10,7 @@ import {
   resolveStaffSessionContext,
 } from "@/lib/staff-restrictions-server"
 import { parseProductLinksFromFormData, serializeProductLinks } from "@/lib/product-links"
+import { sanitizeMediaItems, syncLegacyMediaFields, type ProductMediaItem } from "@/lib/product-media"
 import { getDeviceProductStock, getDeviceVariantStock, adjustDeviceProductStock } from "@/lib/inventory-service"
 
 async function applyProductEditStockDelta(
@@ -2446,6 +2447,7 @@ export async function createProduct(formData: FormData) {
   const videoFile = formData.get("video") as File | null
   const uploadedImageUrlsRaw = (formData.get("uploaded_image_urls") as string) || ""
   const uploadedVideoUrlRaw = (formData.get("uploaded_video_url") as string) || ""
+  const mediaItemsRaw = (formData.get("media_items") as string) || ""
   const color = (formData.get("color") as string) || ""
   const size = (formData.get("size") as string) || ""
   const suitableFor = (formData.get("suitable_for") as string) || ""
@@ -2596,6 +2598,7 @@ export async function createProduct(formData: FormData) {
             image_url,
             image_urls,
             video_url,
+            media_items,
             created_by,
             suitable_for,
             attributes,
@@ -2624,6 +2627,14 @@ export async function createProduct(formData: FormData) {
             ${uploadedImageUrls[0] || null},
             ${JSON.stringify(uploadedImageUrls)}::text::jsonb,
             ${videoUrl},
+            ${JSON.stringify(
+              mediaItemsRaw
+                ? sanitizeMediaItems(mediaItemsRaw)
+                : [
+                    ...uploadedImageUrls.map((url: string) => ({ url, type: "image" as const, priority: 1 as const })),
+                    ...(videoUrl ? [{ url: videoUrl, type: "video" as const, priority: 1 as const }] : []),
+                  ]
+            )}::text::jsonb,
             ${userId},
             ${suitableFor},
             ${JSON.stringify(attributes)},
@@ -2764,6 +2775,7 @@ export async function updateProduct(formData: FormData) {
   const videoFile = formData.get("video") as File | null
   const uploadedImageUrlsRaw = (formData.get("uploaded_image_urls") as string) || ""
   const uploadedVideoUrlRaw = (formData.get("uploaded_video_url") as string) || ""
+  const mediaItemsRaw = (formData.get("media_items") as string) || ""
   const removeVideo = String(formData.get("remove_video") || "false") === "true"
   const existingImageUrlsRaw = (formData.get("existing_image_urls") as string) || ""
   const hasExistingImageUrlsInput = formData.has("existing_image_urls")
@@ -2950,6 +2962,21 @@ export async function updateProduct(formData: FormData) {
     }
 
     const stockDeviceId = userId || currentProduct[0].created_by
+    const hasMediaItemsInput = formData.has("media_items")
+    const updateMediaItemsRaw = (formData.get("media_items") as string) || ""
+    let resolvedMediaItems: ProductMediaItem[] = []
+    if (hasMediaItemsInput) {
+      resolvedMediaItems = sanitizeMediaItems(updateMediaItemsRaw)
+      const legacy = syncLegacyMediaFields(resolvedMediaItems)
+      imageUrl = legacy.image_url
+      finalImageUrls.splice(0, finalImageUrls.length, ...legacy.image_urls)
+      videoUrl = legacy.video_url
+    } else {
+      resolvedMediaItems = [
+        ...finalImageUrls.map((url: string) => ({ url, type: "image" as const, priority: 1 as const })),
+        ...(videoUrl ? [{ url: videoUrl, type: "video" as const, priority: 1 as const }] : []),
+      ]
+    }
 
     const defaultVar = productVariants[0]
     const resolvedCost = defaultVar ? (Number(defaultVar.wholesale_price ?? defaultVar.cost_price ?? defaultVar.costPrice) || 0) : wholesalePrice
@@ -2976,6 +3003,7 @@ export async function updateProduct(formData: FormData) {
           image_url = ${imageUrl},
           image_urls = ${JSON.stringify(finalImageUrls)}::text::jsonb,
           video_url = ${videoUrl},
+          media_items = ${JSON.stringify(resolvedMediaItems)}::text::jsonb,
           suitable_for = ${suitableFor},
           attributes = ${JSON.stringify(attributes)},
           link = ${link},
@@ -3009,6 +3037,7 @@ export async function updateProduct(formData: FormData) {
           image_url = ${imageUrl},
           image_urls = ${JSON.stringify(finalImageUrls)}::text::jsonb,
           video_url = ${videoUrl},
+          media_items = ${JSON.stringify(resolvedMediaItems)}::text::jsonb,
           suitable_for = ${suitableFor},
           attributes = ${JSON.stringify(attributes)},
           link = ${link},

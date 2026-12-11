@@ -31,6 +31,7 @@ export async function fetchSharedProductByToken(
         p.image_urls,
         p.image_url,
         p.video_url,
+        p.media_items,
         c.name AS category_name,
         d.name AS store_name,
         d.logo_url AS store_logo_url,

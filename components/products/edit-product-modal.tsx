@@ -29,6 +29,11 @@ import {
 import { uploadProductFileFromClient } from "@/lib/blob-client-upload"
 import { parseProductLinks, type ProductLinkEntry } from "@/lib/product-links"
 import {
+  parseProductMedia,
+  sortProductMedia,
+  type ProductMediaItem,
+} from "@/lib/product-media"
+import {
   NESTED_DIALOG_CONTENT_ATTR,
   preventDismissWhenNestedOpen,
   shouldIgnoreParentDialogClose,
@@ -496,7 +501,7 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
         if (initialImageUrls.length === 0 && product.image_url) {
           initialImageUrls = [product.image_url]
         }
-        setCurrentImageUrls(initialImageUrls.slice(0, 4))
+        setCurrentImageUrls(initialImageUrls)
         setSelectedImages([])
         setImagePreviews([])
         setUploadedImageUrls([])
@@ -708,8 +713,8 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
     }
 
     if (accepted.length > 0) {
-      setSelectedImages((prev) => [...prev, ...accepted].slice(0, 4))
-      setImagePreviews((prev) => [...prev, ...previews].slice(0, 4))
+      setSelectedImages((prev) => [...prev, ...accepted])
+      setImagePreviews((prev) => [...prev, ...previews])
     }
 
     if (imageInputRef.current) imageInputRef.current.value = ""
@@ -847,7 +852,7 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
       const validNewUrls = newlyUploadedImageUrls.filter((u): u is string => typeof u === "string" && !!u)
 
       if (validNewUrls.length > 0) {
-        setUploadedImageUrls((prev) => [...prev, ...validNewUrls].slice(0, 4))
+        setUploadedImageUrls((prev) => [...prev, ...validNewUrls])
       }
       if (newlyUploadedVideoUrl) {
         if (uploadedVideoUrl) {
@@ -1150,6 +1155,24 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
       if (uploadedVideoUrl) {
         submitFormData.append("uploaded_video_url", uploadedVideoUrl)
       }
+      const combinedMediaItems: ProductMediaItem[] = [
+        ...currentImageUrls.map((url) => ({
+          url,
+          type: "image" as const,
+          priority: (parseProductMedia(product || {}).find((m) => m.url === url)?.priority ?? 1) as 1 | 2,
+        })),
+        ...uploadedImageUrls.map((url) => ({ url, type: "image" as const, priority: 1 as const })),
+        ...(uploadedVideoUrl
+          ? [{ url: uploadedVideoUrl, type: "video" as const, priority: 1 as const }]
+          : currentVideoUrl
+            ? [{
+                url: currentVideoUrl,
+                type: "video" as const,
+                priority: (parseProductMedia(product || {}).find((m) => m.url === currentVideoUrl)?.priority ?? 1) as 1 | 2,
+              }]
+            : []),
+      ]
+      submitFormData.append("media_items", JSON.stringify(sortProductMedia(combinedMediaItems)))
       if (userId) submitFormData.append("user_id", userId.toString())
       submitFormData.append("has_variants", "true")
       submitFormData.append("is_batch_managed", isBatchManaged ? "true" : "false")

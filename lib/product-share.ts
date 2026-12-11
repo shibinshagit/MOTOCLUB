@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto"
 import { parseProductLinks, type ProductLinkEntry } from "@/lib/product-links"
+import { parseProductMedia, type ProductMediaItem } from "@/lib/product-media"
 
 export type PublicSharedProduct = {
   name: string
@@ -13,6 +14,7 @@ export type PublicSharedProduct = {
   links: ProductLinkEntry[]
   imageUrls: string[]
   videoUrl: string | null
+  mediaItems: ProductMediaItem[]
   storeName: string | null
   storeLogoUrl: string | null
 }
@@ -73,6 +75,15 @@ export function parseProductAttributes(raw: unknown): Array<{ key: string; value
 }
 
 export function mapRowToPublicSharedProduct(row: Record<string, unknown>): PublicSharedProduct {
+  const mediaItems = parseProductMedia({
+    media_items: row.media_items,
+    image_urls: row.image_urls,
+    image_url: row.image_url as string | null,
+    video_url: row.video_url as string | null,
+  })
+  const imageUrls = mediaItems.filter((m) => m.type === "image").map((m) => m.url)
+  const videoUrl = mediaItems.find((m) => m.type === "video")?.url ?? null
+
   return {
     name: String(row.name || "Product"),
     companyName: row.product_company_name ? String(row.product_company_name) : null,
@@ -83,11 +94,12 @@ export function mapRowToPublicSharedProduct(row: Record<string, unknown>): Publi
     suitableFor: row.suitable_for ? String(row.suitable_for) : null,
     attributes: parseProductAttributes(row.attributes),
     links: parseProductLinks(row.link),
-    imageUrls: parseProductImageUrls({
+    imageUrls: imageUrls.length > 0 ? imageUrls : parseProductImageUrls({
       image_urls: row.image_urls,
       image_url: row.image_url as string | null,
     }),
-    videoUrl: typeof row.video_url === "string" && row.video_url.trim() ? row.video_url.trim() : null,
+    videoUrl: videoUrl ?? (typeof row.video_url === "string" && row.video_url.trim() ? row.video_url.trim() : null),
+    mediaItems,
     storeName: row.store_name ? String(row.store_name) : null,
     storeLogoUrl: row.store_logo_url ? String(row.store_logo_url) : null,
   }
