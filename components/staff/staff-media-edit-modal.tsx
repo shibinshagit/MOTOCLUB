@@ -205,47 +205,65 @@ export default function StaffMediaEditModal({
   }
 
   const handleVideoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file || !product) return
+    const files = Array.from(e.target.files || [])
+    if (!files.length || !product) return
 
-    const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name)
-    if (!isVideo) {
-      notifyError(toast, "Please select a valid video file (MP4, WebM, MOV).", "Invalid file")
-      if (videoInputRef.current) videoInputRef.current.value = ""
-      return
+    const validFiles: File[] = []
+    for (const file of files) {
+      const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name)
+      if (!isVideo) {
+        notifyError(toast, `${file.name} is not a valid video file (MP4, WebM, MOV).`, "Invalid file")
+        continue
+      }
+      if (file.size > MAX_VIDEO_SIZE_BYTES) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(1)
+        notifyError(toast, `${file.name} exceeds 50MB limit (selected: ${sizeMB}MB).`, "File too large")
+        continue
+      }
+      validFiles.push(file)
     }
 
-    if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      const sizeMB = (file.size / (1024 * 1024)).toFixed(1)
-      notifyError(toast, `Video file exceeds 50MB limit (selected: ${sizeMB}MB).`, "File too large")
+    if (validFiles.length === 0) {
       if (videoInputRef.current) videoInputRef.current.value = ""
       return
     }
 
     setIsUploadingVideo(true)
     setVideoUploadProgress(0)
-    setVideoUploadStatus("Uploading video: 0%...")
+    setVideoUploadStatus(`Uploading ${validFiles.length} video${validFiles.length > 1 ? "s" : ""}: 0%...`)
     try {
-      const uploadedUrl = await uploadProductFileFromClient(
-        file,
-        product.name || "product",
-        "video",
-        (p) => {
-          setVideoUploadProgress(p.percentage)
-          const loadedMB = (p.loaded / (1024 * 1024)).toFixed(1)
-          const totalMB = (p.total / (1024 * 1024)).toFixed(1)
-          setVideoUploadStatus(`Uploading video: ${p.percentage}% (${loadedMB}MB / ${totalMB}MB)...`)
-        }
+      const progressMap = new Map<number, number>()
+      const updateOverallProgress = () => {
+        const total = Array.from(progressMap.values()).reduce((sum, v) => sum + v, 0)
+        const pct = Math.round(total / validFiles.length)
+        setVideoUploadProgress(pct)
+        setVideoUploadStatus(`Uploading ${validFiles.length} video${validFiles.length > 1 ? "s" : ""}: ${pct}%...`)
+      }
+
+      const uploadedUrls = await Promise.all(
+        validFiles.map((file, idx) => {
+          progressMap.set(idx, 0)
+          return uploadProductFileFromClient(
+            file,
+            product.name || "product",
+            "video",
+            (p) => {
+              progressMap.set(idx, p.percentage)
+              updateOverallProgress()
+            }
+          )
+        })
       )
-      if (uploadedUrl) {
-        setVideoUrl(uploadedUrl)
+      const validUrls = uploadedUrls.filter((u): u is string => typeof u === "string" && !!u)
+      if (validUrls.length > 0) {
+        setVideoUrl(validUrls[0])
         setMediaItems((prev) =>
           sortProductMedia([
             ...prev,
-            { url: uploadedUrl, type: "video", priority: 1 },
+            ...validUrls.map((url) => ({ url, type: "video" as const, priority: 1 as const })),
           ])
         )
-        notifySuccess(toast, "Product video uploaded successfully.")
+        notifySuccess(toast, `Uploaded ${validUrls.length} video${validUrls.length > 1 ? "s" : ""} successfully.`)
       }
     } catch (error) {
       console.error("Staff video upload error:", error)
@@ -486,6 +504,7 @@ export default function StaffMediaEditModal({
                 ref={videoInputRef}
                 type="file"
                 accept="video/*"
+                multiple
                 className="hidden"
                 onChange={handleVideoSelect}
               />

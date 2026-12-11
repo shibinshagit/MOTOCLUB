@@ -1,5 +1,7 @@
 "use client"
 
+import { sortProductMedia, type ProductMediaItem } from "@/lib/product-media"
+
 import type React from "react"
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"
@@ -234,9 +236,18 @@ export default function NewProductModal({
   const [selectedImages, setSelectedImages] = useState<File[]>([])
   const [imagePreviews, setImagePreviews] = useState<string[]>([])
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([])
-  const [selectedVideo, setSelectedVideo] = useState<File | null>(null)
-  const [videoPreview, setVideoPreview] = useState<string | null>(null)
-  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null)
+  const [selectedVideos, setSelectedVideos] = useState<File[]>([])
+  const [videoPreviews, setVideoPreviews] = useState<string[]>([])
+  const [uploadedVideoUrls, setUploadedVideoUrls] = useState<string[]>([])
+  const [mediaPriorityMap, setMediaPriorityMap] = useState<Record<string, 1 | 2>>({})
+
+  const getMediaPriority = (key: string): 1 | 2 => mediaPriorityMap[key] ?? 1
+  const toggleMediaPriority = (key: string) => {
+    setMediaPriorityMap((prev) => ({
+      ...prev,
+      [key]: (prev[key] ?? 1) === 1 ? 2 : 1,
+    }))
+  }
   const [isUploadingMedia, setIsUploadingMedia] = useState(false)
   const [mediaUploadProgress, setMediaUploadProgress] = useState(0)
   const [mediaUploadStatus, setMediaUploadStatus] = useState("")
@@ -283,7 +294,7 @@ export default function NewProductModal({
     isBatchManaged,
     variants,
     uploadedImageUrls,
-    uploadedVideoUrl,
+    uploadedVideoUrl: uploadedVideoUrls[0] || null,
   }), [
     formData,
     attributes,
@@ -293,7 +304,7 @@ export default function NewProductModal({
     isBatchManaged,
     variants,
     uploadedImageUrls,
-    uploadedVideoUrl,
+    uploadedVideoUrls,
   ])
 
   const hasMeaningfulProductData = useCallback((d: typeof productDraftData) => {
@@ -389,24 +400,24 @@ export default function NewProductModal({
   }
 
   const hasPendingDraftMedia =
-    selectedImages.length > 0 || !!selectedVideo || uploadedImageUrls.length > 0 || !!uploadedVideoUrl
+    selectedImages.length > 0 || selectedVideos.length > 0 || uploadedImageUrls.length > 0 || uploadedVideoUrls.length > 0
 
   const clearSelectedMedia = () => {
     imagePreviews.forEach((url) => URL.revokeObjectURL(url))
-    if (videoPreview) URL.revokeObjectURL(videoPreview)
+    videoPreviews.forEach((url) => URL.revokeObjectURL(url))
     setSelectedImages([])
     setImagePreviews([])
-    setSelectedVideo(null)
-    setVideoPreview(null)
+    setSelectedVideos([])
+    setVideoPreviews([])
   }
 
   const cleanupUploadedDraftMedia = async () => {
-    const urlsToCleanup = [...uploadedImageUrls, ...(uploadedVideoUrl ? [uploadedVideoUrl] : [])]
+    const urlsToCleanup = [...uploadedImageUrls, ...uploadedVideoUrls]
     if (urlsToCleanup.length > 0) {
       await cleanupProductMediaUrls(urlsToCleanup)
     }
     setUploadedImageUrls([])
-    setUploadedVideoUrl(null)
+    setUploadedVideoUrls([])
   }
 
   const handleCancelDiscard = async () => {
@@ -420,7 +431,27 @@ export default function NewProductModal({
       })
       if (!shouldDiscard) return
       clearProductDraft()
-      await cleanupUploadedDraftMedia()
+      setFormData((prev) => ({
+        ...prev,
+        name: "",
+        company_name: "",
+        category: "",
+        category_id: "",
+        description: "",
+        price: "",
+        wholesale_price: "",
+        msp: "",
+        mrp: "",
+        barcode: "",
+        color: "",
+        size: "",
+        suitable_for: "",
+      }))
+      try {
+        await cleanupUploadedDraftMedia()
+      } catch {
+        // ignore cleanup errors on discard
+      }
       clearSelectedMedia()
     }
     onClose()
@@ -433,20 +464,7 @@ export default function NewProductModal({
     const validImageFiles: File[] = []
     const validImagePreviews: string[] = []
 
-    const maxSelectable = 4 - (selectedImages.length + uploadedImageUrls.length)
-    if (maxSelectable <= 0) {
-      const message = "You can upload up to 4 images only."
-      setError(message)
-      notifyError(toast, message, "Limit reached")
-      if (imageInputRef.current) imageInputRef.current.value = ""
-      return
-    }
-
-    if (files.length > maxSelectable) {
-      notifyError(toast, `Only ${maxSelectable} image${maxSelectable === 1 ? "" : "s"} can be selected.`, "Image limit reached")
-    }
-
-    const filesToProcess = files.slice(0, maxSelectable)
+    const filesToProcess = files
     const processedImages = await Promise.all(
       filesToProcess.map(async (file) => {
         if (!file.type.startsWith("image/") && !/\.(jpe?g|png|webp|avif)$/i.test(file.name)) {
@@ -474,8 +492,8 @@ export default function NewProductModal({
     }
 
     if (validImageFiles.length > 0) {
-      setSelectedImages((prev) => [...prev, ...validImageFiles].slice(0, 4))
-      setImagePreviews((prev) => [...prev, ...validImagePreviews].slice(0, 4))
+      setSelectedImages((prev) => [...prev, ...validImageFiles])
+      setImagePreviews((prev) => [...prev, ...validImagePreviews])
     }
 
     if (imageInputRef.current) imageInputRef.current.value = ""
@@ -498,45 +516,46 @@ export default function NewProductModal({
   }
 
   const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name)
-    if (!isVideo) {
-      const message = "Please select a valid video file (MP4, MOV, WebM)"
-      setError(message)
-      notifyError(toast, message)
-      if (videoInputRef.current) videoInputRef.current.value = ""
-      return
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
+    const accepted: File[] = []
+    const previews: string[] = []
+    for (const file of files) {
+      const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(file.name)
+      if (!isVideo) {
+        notifyError(toast, `${file.name} is not a valid video file (MP4, MOV, WebM)`)
+        continue
+      }
+      if (file.size > MAX_VIDEO_SIZE_BYTES) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(1)
+        notifyError(toast, `${file.name} (${sizeMB}MB) exceeds the 50MB limit.`)
+        continue
+      }
+      accepted.push(file)
+      previews.push(URL.createObjectURL(file))
     }
-    if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      const sizeMB = (file.size / (1024 * 1024)).toFixed(1)
-      const message = `Video size (${sizeMB}MB) exceeds the 50MB limit. Please select a video under 50MB.`
-      setError(message)
-      notifyError(toast, message)
-      if (videoInputRef.current) videoInputRef.current.value = ""
-      return
+    if (accepted.length > 0) {
+      setSelectedVideos((prev) => [...prev, ...accepted])
+      setVideoPreviews((prev) => [...prev, ...previews])
     }
-    if (videoPreview) URL.revokeObjectURL(videoPreview)
-    setSelectedVideo(file)
-    setVideoPreview(URL.createObjectURL(file))
     if (videoInputRef.current) videoInputRef.current.value = ""
   }
 
-  const removeVideo = () => {
-    if (videoPreview) URL.revokeObjectURL(videoPreview)
-    setSelectedVideo(null)
-    setVideoPreview(null)
-    if (videoInputRef.current) videoInputRef.current.value = ""
+  const removeNewVideoAt = (index: number) => {
+    if (videoPreviews[index]) URL.revokeObjectURL(videoPreviews[index])
+    setSelectedVideos((prev) => prev.filter((_, i) => i !== index))
+    setVideoPreviews((prev) => prev.filter((_, i) => i !== index))
   }
 
-  const removeUploadedVideo = async () => {
-    if (!uploadedVideoUrl) return
-    await cleanupProductMediaUrls([uploadedVideoUrl])
-    setUploadedVideoUrl(null)
+  const removeUploadedVideoAt = async (index: number) => {
+    const targetUrl = uploadedVideoUrls[index]
+    if (!targetUrl) return
+    await cleanupProductMediaUrls([targetUrl])
+    setUploadedVideoUrls((prev) => prev.filter((_, i) => i !== index))
   }
 
   const handleUploadSelectedMedia = async () => {
-    if (selectedImages.length === 0 && !selectedVideo) {
+    if (selectedImages.length === 0 && selectedVideos.length === 0) {
       return
     }
 
@@ -545,7 +564,7 @@ export default function NewProductModal({
     setMediaUploadStatus("Preparing upload...")
 
     try {
-      const totalItems = selectedImages.length + (selectedVideo ? 1 : 0)
+      const totalItems = selectedImages.length + selectedVideos.length
       let completedItems = 0
       const progressMap = new Map<string, number>()
 
@@ -580,42 +599,38 @@ export default function NewProductModal({
         })
       })
 
-      const videoPromise = selectedVideo
-        ? (() => {
-            const key = "video"
-            progressMap.set(key, 0)
-            return uploadProductFileFromClient(
-              selectedVideo,
-              formData.name || "product",
-              "video",
-              (p) => {
-                progressMap.set(key, p.percentage)
-                updateOverallProgress()
-              }
-            ).then((url) => {
-              completedItems++
-              progressMap.set(key, 100)
-              updateOverallProgress()
-              return url
-            })
-          })()
-        : Promise.resolve(null)
+      const videoPromises = selectedVideos.map((file, idx) => {
+        const key = `vid-${idx}`
+        progressMap.set(key, 0)
+        return uploadProductFileFromClient(
+          file,
+          formData.name || "product",
+          "video",
+          (p) => {
+            progressMap.set(key, p.percentage)
+            updateOverallProgress()
+          }
+        ).then((url) => {
+          completedItems++
+          progressMap.set(key, 100)
+          updateOverallProgress()
+          return url
+        })
+      })
 
-      const [newlyUploadedImageUrls, newlyUploadedVideoUrl] = await Promise.all([
+      const [newlyUploadedImageUrls, newlyUploadedVideoUrls] = await Promise.all([
         Promise.all(imagePromises),
-        videoPromise,
+        Promise.all(videoPromises),
       ])
 
       const validNewUrls = newlyUploadedImageUrls.filter((u): u is string => typeof u === "string" && !!u)
+      const validNewVideoUrls = newlyUploadedVideoUrls.filter((u): u is string => typeof u === "string" && !!u)
 
       if (validNewUrls.length > 0) {
-        setUploadedImageUrls((prev) => [...prev, ...validNewUrls].slice(0, 4))
+        setUploadedImageUrls((prev) => [...prev, ...validNewUrls])
       }
-      if (newlyUploadedVideoUrl) {
-        if (uploadedVideoUrl) {
-          await cleanupProductMediaUrls([uploadedVideoUrl])
-        }
-        setUploadedVideoUrl(newlyUploadedVideoUrl)
+      if (validNewVideoUrls.length > 0) {
+        setUploadedVideoUrls((prev) => [...prev, ...validNewVideoUrls])
       }
 
       clearSelectedMedia()
@@ -643,7 +658,7 @@ export default function NewProductModal({
 
     const initializeForm = async () => {
       imagePreviews.forEach((url) => URL.revokeObjectURL(url))
-      if (videoPreview) URL.revokeObjectURL(videoPreview)
+      videoPreviews.forEach((url) => URL.revokeObjectURL(url))
 
       const draft = getProductDraft()
       if (draft && hasMeaningfulProductData(draft)) {
@@ -670,11 +685,11 @@ export default function NewProductModal({
           setVariants(draft.variants)
         }
         setUploadedImageUrls(Array.isArray(draft.uploadedImageUrls) ? draft.uploadedImageUrls : [])
-        setUploadedVideoUrl(draft.uploadedVideoUrl || null)
+        setUploadedVideoUrls(draft.uploadedVideoUrl ? [draft.uploadedVideoUrl] : [])
         setSelectedImages([])
         setImagePreviews([])
-        setSelectedVideo(null)
-        setVideoPreview(null)
+        setSelectedVideos([])
+        setVideoPreviews([])
         setError(null)
         setFieldErrors({})
         markProductHydrated()
@@ -703,9 +718,9 @@ export default function NewProductModal({
         setSelectedImages([])
         setImagePreviews([])
         setUploadedImageUrls([])
-        setSelectedVideo(null)
-        setVideoPreview(null)
-        setUploadedVideoUrl(null)
+        setSelectedVideos([])
+        setVideoPreviews([])
+        setUploadedVideoUrls([])
         setError(null)
         setFieldErrors({})
         markProductHydrated()
@@ -725,9 +740,9 @@ export default function NewProductModal({
   useEffect(() => {
     return () => {
       imagePreviews.forEach((url) => URL.revokeObjectURL(url))
-      if (videoPreview) URL.revokeObjectURL(videoPreview)
+      videoPreviews.forEach((url) => URL.revokeObjectURL(url))
     }
-  }, [imagePreviews, videoPreview])
+  }, [imagePreviews, videoPreviews])
 
   useEffect(() => {
     if (!isOpen || !hasPendingDraftMedia) return
@@ -738,7 +753,7 @@ export default function NewProductModal({
     }
 
     const handleReloadShortcut = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase()
+      const key = (event.key || "").toLowerCase()
       const isReload = event.key === "F5" || ((event.ctrlKey || event.metaKey) && key === "r")
       if (!isReload) return
       event.preventDefault()
@@ -1032,7 +1047,7 @@ export default function NewProductModal({
         return
       }
 
-      if (selectedImages.length > 0 || selectedVideo) {
+      if (selectedImages.length > 0 || selectedVideos.length > 0) {
         setError("Please click 'Upload Selected Media' before saving the product.")
         setIsSubmitting(false)
         return
@@ -1075,9 +1090,14 @@ export default function NewProductModal({
         submitFormData.append("uploaded_image_urls", JSON.stringify(uploadedImageUrls))
       }
 
-      if (uploadedVideoUrl) {
-        submitFormData.append("uploaded_video_url", uploadedVideoUrl)
+      if (uploadedVideoUrls[0]) {
+        submitFormData.append("uploaded_video_url", uploadedVideoUrls[0])
       }
+      const combinedMediaItems: ProductMediaItem[] = [
+        ...uploadedImageUrls.map((url) => ({ url, type: "image" as const, priority: getMediaPriority(url) })),
+        ...uploadedVideoUrls.map((url) => ({ url, type: "video" as const, priority: getMediaPriority(url) })),
+      ]
+      submitFormData.append("media_items", JSON.stringify(sortProductMedia(combinedMediaItems)))
 
       const result: any = await createProduct(submitFormData)
 
@@ -1085,7 +1105,7 @@ export default function NewProductModal({
         notifySuccess(toast, "Product created successfully" )
         clearProductDraft()
         setUploadedImageUrls([])
-        setUploadedVideoUrl(null)
+        setUploadedVideoUrls([])
         if (onSuccess) onSuccess(result.data)
         onClose()
       } else {
@@ -1623,11 +1643,11 @@ export default function NewProductModal({
 
             <PanelSection
               title="Product media"
-              subtitle="Up to 4 images (max 10MB each) · optional 1 video (max 50MB)"
+              subtitle="Multiple photos (max 10MB each) & videos (max 50MB each)"
             >
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <FieldLabel>Images ({selectedImages.length + uploadedImageUrls.length}/4)</FieldLabel>
+                  <FieldLabel>Images ({selectedImages.length + uploadedImageUrls.length})</FieldLabel>
                   {uploadedImageUrls.length > 0 ? (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {uploadedImageUrls.map((url, index) => (
@@ -1637,6 +1657,16 @@ export default function NewProductModal({
                             alt={`Uploaded image ${index + 1}`}
                             className="h-24 w-full object-cover"
                           />
+                          <button
+                            type="button"
+                            onClick={() => toggleMediaPriority(url)}
+                            title="Click to toggle Priority 1 / 2"
+                            className={`absolute left-1 top-1 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow ${
+                              getMediaPriority(url) === 1 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+                            }`}
+                          >
+                            {getMediaPriority(url)}
+                          </button>
                           <Button
                             type="button"
                             variant="destructive"
@@ -1675,16 +1705,14 @@ export default function NewProductModal({
                       ))}
                     </div>
                   ) : null}
-                  {selectedImages.length + uploadedImageUrls.length < 4 ? (
-                    <button
-                      type="button"
-                      onClick={() => imageInputRef.current?.click()}
-                      className="flex h-24 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 transition-colors hover:border-violet-300 hover:bg-violet-50/30"
-                    >
-                      <ImageIcon className="mb-1 h-6 w-6 text-slate-400" />
-                      <p className="text-xs text-slate-500">Add images</p>
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="flex h-24 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 transition-colors hover:border-violet-300 hover:bg-violet-50/30"
+                  >
+                    <ImageIcon className="mb-1 h-6 w-6 text-slate-400" />
+                    <p className="text-xs text-slate-500">Add images</p>
+                  </button>
                   <input
                     ref={imageInputRef}
                     type="file"
@@ -1696,51 +1724,68 @@ export default function NewProductModal({
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel>Video (optional)</FieldLabel>
-                  {uploadedVideoUrl ? (
-                    <div className="relative overflow-hidden rounded-lg border border-emerald-200">
-                      <video controls className="h-32 w-full">
-                        <source src={uploadedVideoUrl} />
-                      </video>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => void removeUploadedVideo()}
-                        className="absolute right-2 top-2"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                      <span className="absolute bottom-2 left-2 rounded bg-emerald-600 px-2 py-1 text-xs text-white">
-                        Uploaded
-                      </span>
+                  <FieldLabel>Videos ({uploadedVideoUrls.length + videoPreviews.length})</FieldLabel>
+                  {(uploadedVideoUrls.length > 0 || videoPreviews.length > 0) && (
+                    <div className="space-y-2">
+                      {uploadedVideoUrls.map((url, index) => (
+                        <div key={`up-vid-${url}-${index}`} className="relative overflow-hidden rounded-lg border border-emerald-200">
+                          <video controls className="h-32 w-full">
+                            <source src={url} />
+                          </video>
+                          <button
+                            type="button"
+                            onClick={() => toggleMediaPriority(url)}
+                            title="Click to toggle Priority 1 / 2"
+                            className={`absolute left-2 top-2 z-10 rounded px-2 py-0.5 text-[11px] font-bold text-white shadow ${
+                              getMediaPriority(url) === 1 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+                            }`}
+                          >
+                            Priority {getMediaPriority(url)}
+                          </button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => void removeUploadedVideoAt(index)}
+                            className="absolute right-2 top-2"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                          <span className="absolute bottom-2 left-2 rounded bg-emerald-600 px-2 py-1 text-xs text-white">
+                            Uploaded
+                          </span>
+                        </div>
+                      ))}
+                      {videoPreviews.map((preview, index) => (
+                        <div key={`new-vid-${preview}-${index}`} className="relative overflow-hidden rounded-lg border border-slate-200">
+                          <video controls className="h-32 w-full">
+                            <source src={preview} />
+                          </video>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => removeNewVideoAt(index)}
+                            className="absolute right-2 top-2"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                          <span className="absolute bottom-2 left-2 rounded bg-blue-600 px-2 py-1 text-xs text-white">
+                            Selected
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ) : videoPreview ? (
-                    <div className="relative overflow-hidden rounded-lg border border-slate-200">
-                      <video controls className="h-32 w-full">
-                        <source src={videoPreview} />
-                      </video>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={removeVideo}
-                        className="absolute right-2 top-2"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => videoInputRef.current?.click()}
-                      className="flex h-24 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 transition-colors hover:border-violet-300 hover:bg-violet-50/30"
-                    >
-                      <Film className="mb-1 h-6 w-6 text-slate-400" />
-                      <p className="text-xs text-slate-500">Add video</p>
-                    </button>
                   )}
-                  <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoSelect} className="hidden" />
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="flex h-24 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 transition-colors hover:border-violet-300 hover:bg-violet-50/30"
+                  >
+                    <Film className="mb-1 h-6 w-6 text-slate-400" />
+                    <p className="text-xs text-slate-500">Add video</p>
+                  </button>
+                  <input ref={videoInputRef} type="file" accept="video/*" multiple onChange={handleVideoSelect} className="hidden" />
                 </div>
 
                 {isUploadingMedia && (
@@ -1761,7 +1806,7 @@ export default function NewProductModal({
                   </div>
                 )}
 
-                {(selectedImages.length > 0 || selectedVideo) && (
+                {(selectedImages.length > 0 || selectedVideos.length > 0) && (
                   <Button
                     type="button"
                     onClick={handleUploadSelectedMedia}
