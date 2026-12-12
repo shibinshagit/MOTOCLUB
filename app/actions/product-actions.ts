@@ -2196,6 +2196,58 @@ export async function getTrendingProducts(userId?: number) {
   }
 }
 
+export async function getHomeTrendingProducts(userId?: number, limit = 10) {
+  resetConnectionState()
+  try {
+    const companyDeviceIds: number[] = userId ? await getCachedCompanyDeviceIds(userId) : []
+
+    const products = userId
+      ? await sql`
+          SELECT
+            p.id,
+            p.name,
+            p.image_urls,
+            p.image_url,
+            p.mrp,
+            p.msp,
+            c.name as category_name
+          FROM products p
+          LEFT JOIN product_categories c ON p.category_id = c.id
+          WHERE p.deleted_at IS NULL AND p.trending = true
+          AND (
+            p.created_by = ANY(${companyDeviceIds})
+            OR p.created_by = ${userId}
+            OR p.created_by IS NULL
+          )
+          ORDER BY p.updated_at DESC, p.created_at DESC
+          LIMIT ${limit}
+        `
+      : await sql`
+          SELECT
+            p.id,
+            p.name,
+            p.image_urls,
+            p.image_url,
+            p.mrp,
+            p.msp,
+            c.name as category_name
+          FROM products p
+          LEFT JOIN product_categories c ON p.category_id = c.id
+          WHERE p.deleted_at IS NULL AND p.trending = true
+          ORDER BY p.updated_at DESC, p.created_at DESC
+          LIMIT ${limit}
+        `
+
+    return {
+      success: true,
+      data: products,
+    }
+  } catch (error) {
+    console.error("getHomeTrendingProducts error:", error)
+    return { success: false, message: "Failed to load trending products", data: [] }
+  }
+}
+
 
 export async function getProductById(id: number, userId?: number) {
   if (!id) {

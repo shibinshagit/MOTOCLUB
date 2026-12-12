@@ -3,7 +3,9 @@
 import React, { useEffect, useState } from "react"
 import Image from "next/image"
 import { Flame, Package, Loader2 } from "lucide-react"
-import { getTrendingProducts } from "@/app/actions/product-actions"
+import { getHomeTrendingProducts } from "@/app/actions/product-actions"
+import { getPublicEcommerceBanners } from "@/app/actions/master-data-actions"
+import { getEcommerceBannerMetadata } from "@/lib/master-data"
 import { formatCurrency } from "@/lib/utils"
 
 interface TrendingProduct {
@@ -34,6 +36,12 @@ function getProductImageUrl(product: TrendingProduct): string | null {
   return typeof product.image_url === "string" && product.image_url.trim() ? product.image_url : null
 }
 
+interface EcomBanner {
+  id: number
+  name?: string | null
+  imageUrl: string
+}
+
 interface HomeViewProps {
   userId?: number
   currency?: string
@@ -41,22 +49,41 @@ interface HomeViewProps {
 
 export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
   const [products, setProducts] = useState<TrendingProduct[]>([])
+  const [banners, setBanners] = useState<EcomBanner[]>([])
+  const [activeBannerIndex, setActiveBannerIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    async function loadTrending() {
+    async function loadHomeData() {
       setLoading(true)
       setError(null)
       try {
-        const res = await getTrendingProducts(userId)
+        const [trendingRes, bannersRes] = await Promise.all([
+          getHomeTrendingProducts(userId, 10),
+          getPublicEcommerceBanners(),
+        ])
         if (cancelled) return
-        if (res.success && Array.isArray(res.data)) {
-          setProducts((res.data as TrendingProduct[]).slice(0, 10))
+
+        if (bannersRes.success && Array.isArray(bannersRes.data)) {
+          const validBanners: EcomBanner[] = bannersRes.data
+            .filter((b) => b.is_active !== false)
+            .map((b) => {
+              const meta = getEcommerceBannerMetadata(b.metadata)
+              const url = meta.imageUrl || meta.images?.[0]?.url || ""
+              return { id: b.id, name: b.name, imageUrl: url }
+            })
+            .filter((b) => b.imageUrl.trim().length > 0)
+          setBanners(validBanners)
+          setActiveBannerIndex(0)
+        }
+
+        if (trendingRes.success && Array.isArray(trendingRes.data)) {
+          setProducts((trendingRes.data as TrendingProduct[]).slice(0, 10))
         } else {
-          setError(res.message || "Failed to load trending products")
+          setError(trendingRes.message || "Failed to load trending products")
         }
       } catch (err) {
         if (!cancelled) {
@@ -69,14 +96,63 @@ export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
       }
     }
 
-    loadTrending()
+    loadHomeData()
     return () => {
       cancelled = true
     }
   }, [userId])
 
+  useEffect(() => {
+    if (banners.length <= 1) return
+    const timer = setInterval(() => {
+      setActiveBannerIndex((prev) => (prev + 1) % banners.length)
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [banners.length])
+
+  const activeBanner = banners[activeBannerIndex]
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-6">
+        <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
+      {activeBanner && activeBanner.imageUrl && (
+        <div className="relative w-full overflow-hidden rounded-xl border border-border bg-muted/20 shadow-sm">
+          <Image
+            key={activeBanner.id}
+            src={activeBanner.imageUrl}
+            alt={activeBanner.name || "Promotional Banner"}
+            width={0}
+            height={0}
+            sizes="100vw"
+            className="h-auto w-full max-h-[420px] object-contain transition-opacity duration-500"
+            priority
+            unoptimized={activeBanner.imageUrl.includes("blob.vercel-storage.com")}
+          />
+          {banners.length > 1 && (
+            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/40 px-2.5 py-1 backdrop-blur-sm">
+              {banners.map((banner, idx) => (
+                <button
+                  key={banner.id}
+                  type="button"
+                  onClick={() => setActiveBannerIndex(idx)}
+                  aria-label={`Show banner ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === activeBannerIndex ? "w-5 bg-white" : "w-2 bg-white/50 hover:bg-white/80"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
@@ -88,14 +164,7 @@ export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
         </div>
       </div>
 
-      {loading ? (
-        <div className="flex min-h-[260px] items-center justify-center">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin text-orange-500" />
-            <span>Loading trending products...</span>
-          </div>
-        </div>
-      ) : error ? (
+      {error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
         </div>
