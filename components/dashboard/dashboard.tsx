@@ -46,6 +46,7 @@ import PurchaseTab from "./purchase-tab"
 import ProductTab from "./product-tab"
 import TrendingDrawer from "@/components/products/trending-drawer"
 import CustomerTab from "./customer-tab"
+import StaffLeadsTab from "../staff/leads/staff-leads-tab"
 import TransferTab from "./transfer-tab"
 import AccountingTab from "./accounting-tab"
 import SupplierTab from "./supplier-tab"
@@ -79,7 +80,7 @@ import { activateStaff, clearStaff, selectActiveStaff, setStaff } from "@/store/
 import { getStaffForAuthentication } from "@/app/actions/staff-actions"
 import { selectDateRange } from "@/store/slices/dateRangeSlice"
 
-type TabType = "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
+type TabType = "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
 
 const DEFAULT_CONTENT_TAB: TabType = "sale"
 
@@ -231,6 +232,11 @@ export function Dashboard({
         return false
       }
 
+      // Allow crm-leads for admin sessions
+      if (tabId === "crm-leads") {
+        return isAdminSession
+      }
+
       // 1. Device level check (Super Admin restrictions)
       const deviceAllowedPagesStr = isAdminSession
         ? device.admin_pages ?? "sales-orders,sale,returns,purchase,product,customer,supplier,transfer,platform,master,accounting,attendance,requests,trending,admin-dashboard"
@@ -263,6 +269,7 @@ export function Dashboard({
       : []),
     { id: "purchase", icon: <Receipt className="h-4 w-4" />, label: "Purchase" },
     { id: "customer", icon: <User className="h-4 w-4" />, label: "Customers" },
+    { id: "crm-leads", icon: <ClipboardList className="h-4 w-4" />, label: "CRM Leads" },
     { id: "attendance", icon: <CalendarDays className="h-4 w-4" />, label: "Attendance" },
     { id: "supplier", icon: <Truck className="h-4 w-4" />, label: "Suppliers" },
     { id: "transfer", icon: <ArrowRightLeft className="h-4 w-4" />, label: "Transfers" },
@@ -276,7 +283,7 @@ export function Dashboard({
     isPurchaseManager && onlyPosUpdatedSales && !hideProductsToPurchaseTab
       ? ["products-to-purchase", "sale", "purchase", "master"]
       : ["sale", ...(onlyPosUpdatedSales && !hideProductsToPurchaseTab ? ["products-to-purchase"] : []), "purchase", "master"]
-  const secondaryTabs = ["customer", "attendance", "supplier", "transfer", "platform", "admin-dashboard"]
+  const secondaryTabs = ["customer", "crm-leads", "attendance", "supplier", "transfer", "platform", "admin-dashboard"]
 
   // Filtered navigation items based on permission
   const allowedNavItems = useMemo(() => navItems.filter((item: any) => canAccessTab(item.id)), [canAccessTab])
@@ -736,6 +743,8 @@ export function Dashboard({
           return (
             <CustomerTab userId={device?.id ?? 0} companyId={companyId} />
           )
+        case "crm-leads":
+          return <StaffLeadsTab isAdmin globalDateRange={dateRange} />
         case "attendance":
           if (hideAttendanceTab || isLogistics || activeStaff?.role === "logistics" || isPurchaseManager || activeStaff?.role === "purchase_manager") {
             return null

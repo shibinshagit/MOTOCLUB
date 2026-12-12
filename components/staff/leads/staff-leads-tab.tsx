@@ -38,7 +38,12 @@ import { LeadFollowUpsSection } from "./lead-follow-ups-section"
 const STATUSES = ['All', 'New', 'Assigned', 'Contacted', 'Follow Up', 'Interested', 'Converted', 'Lost', 'Invalid']
 const MUTABLE_STATUSES = ['New', 'Assigned', 'Contacted', 'Follow Up', 'Interested', 'Converted', 'Lost', 'Invalid']
 
-export default function StaffLeadsTab() {
+interface StaffLeadsTabProps {
+  isAdmin?: boolean
+  globalDateRange?: { from?: string; to?: string; preset?: string }
+}
+
+export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: StaffLeadsTabProps) {
   const activeStaff = useAppSelector(selectActiveStaff)
   const deviceId = useAppSelector(selectDeviceId)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -100,17 +105,22 @@ export default function StaffLeadsTab() {
       search: debouncedSearch, 
       status: statusFilter,
       assigned_filter: assignedFilter,
-      follow_up_filter: followUpFilter
+      follow_up_filter: followUpFilter,
+      from: globalDateRange?.from,
+      to: globalDateRange?.to,
     })
     if (res.success) {
       setLeads(res.records || [])
       setTotalPages(res.totalPages || 1)
     }
     setLoading(false)
-  }, [page, pageSize, debouncedSearch, statusFilter, assignedFilter, followUpFilter])
+  }, [page, pageSize, debouncedSearch, statusFilter, assignedFilter, followUpFilter, globalDateRange?.from, globalDateRange?.to])
 
   const fetchSummary = useCallback(async () => {
-    const res = await getLeadSummary()
+    const res = await getLeadSummary({
+      from: globalDateRange?.from,
+      to: globalDateRange?.to,
+    })
     if (res.success) {
       setSummary(res.data)
     }
@@ -118,7 +128,7 @@ export default function StaffLeadsTab() {
     if (staffRes.success) {
       setStaffList(staffRes.data)
     }
-  }, [])
+  }, [globalDateRange?.from, globalDateRange?.to])
 
   useEffect(() => {
     fetchSummary()
@@ -308,7 +318,7 @@ export default function StaffLeadsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div className={`grid grid-cols-2 ${isAdmin ? "md:grid-cols-5" : "md:grid-cols-6"} gap-3`}>
         <Card>
           <CardContent className="p-4 flex flex-col items-center justify-center">
             <p className="text-xs font-medium text-muted-foreground uppercase">Total Leads</p>
@@ -321,12 +331,14 @@ export default function StaffLeadsTab() {
             <p className="text-2xl font-bold">{summary.new_leads || 0}</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4 flex flex-col items-center justify-center">
-            <p className="text-xs font-medium text-purple-600 uppercase">My Leads</p>
-            <p className="text-2xl font-bold">{summary.my_leads || 0}</p>
-          </CardContent>
-        </Card>
+        {!isAdmin && (
+          <Card>
+            <CardContent className="p-4 flex flex-col items-center justify-center">
+              <p className="text-xs font-medium text-purple-600 uppercase">My Leads</p>
+              <p className="text-2xl font-bold">{summary.my_leads || 0}</p>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="p-4 flex flex-col items-center justify-center">
             <p className="text-xs font-medium text-orange-600 uppercase">Follow Up</p>
@@ -362,7 +374,7 @@ export default function StaffLeadsTab() {
             <SelectTrigger><SelectValue placeholder="Assignment" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Leads</SelectItem>
-              <SelectItem value="mine">My Leads</SelectItem>
+              {!isAdmin && <SelectItem value="mine">My Leads</SelectItem>}
               <SelectItem value="unassigned">Unassigned</SelectItem>
             </SelectContent>
           </Select>
