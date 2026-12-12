@@ -319,7 +319,7 @@ export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: Staf
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
         {isAdmin ? (
           <Card>
             <CardContent className="p-4 flex flex-col items-center justify-center">
@@ -357,6 +357,12 @@ export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: Staf
           <CardContent className="p-4 flex flex-col items-center justify-center">
             <p className="text-xs font-medium text-emerald-600 uppercase">Interested</p>
             <p className="text-2xl font-bold">{summary.interested || 0}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 flex flex-col items-center justify-center">
+            <p className="text-xs font-medium text-teal-600 uppercase text-center">Converted to Job Card</p>
+            <p className="text-2xl font-bold">{summary.converted || 0}</p>
           </CardContent>
         </Card>
       </div>

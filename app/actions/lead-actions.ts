@@ -234,6 +234,7 @@ export async function getLeadSummary(params?: { from?: string; to?: string; only
       SUM(CASE WHEN assigned_to = ${session.staffId} THEN 1 ELSE 0 END) as my_leads,
       SUM(CASE WHEN status = 'Follow Up' THEN 1 ELSE 0 END) as follow_up,
       SUM(CASE WHEN status = 'Interested' THEN 1 ELSE 0 END) as interested,
+      SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) as converted,
       SUM(CASE WHEN next_follow_up_at < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AND status NOT IN ('Converted', 'Lost', 'Invalid') THEN 1 ELSE 0 END) as overdue
     FROM crm_leads
     WHERE company_id = ${session.companyId}
