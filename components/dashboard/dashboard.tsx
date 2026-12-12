@@ -57,6 +57,7 @@ import SalesOrdersTab from "./sales-orders-tab"
 import PayrollRequestsTab from "@/components/admin/payroll-requests-tab"
 import ReturnsTab from "./returns-tab"
 import AdminDashboardView from "@/components/admin/dashboard/admin-dashboard-view"
+import HomeView from "./home-view"
 import GlobalDateFilter from "./global-date-filter"
 import StaffAuthModal from "../staff/staff-auth-modal"
 import ProductsToPurchaseTab from "@/components/purchase-manager/products-to-purchase-tab"
@@ -80,7 +81,7 @@ import { activateStaff, clearStaff, selectActiveStaff, setStaff } from "@/store/
 import { getStaffForAuthentication } from "@/app/actions/staff-actions"
 import { selectDateRange } from "@/store/slices/dateRangeSlice"
 
-type TabType = "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
+type TabType = "home" | "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
 
 const DEFAULT_CONTENT_TAB: TabType = "sale"
 
@@ -197,8 +198,8 @@ export function Dashboard({
 
       const isAdminSession = !activeStaff || activeStaff.role === "admin"
 
-      // Admin Dashboard is strictly reserved for Admin sessions
-      if (tabId === "admin-dashboard") {
+      // Admin Dashboard & Home are strictly reserved for Admin sessions
+      if (tabId === "admin-dashboard" || tabId === "home") {
         return Boolean(isAdminSession)
       }
       
@@ -772,6 +773,8 @@ export function Dashboard({
           return <PlatformTab userId={device?.id ?? 0} />
         case "master":
           return <MasterDataTab userId={device?.id ?? 0} />
+        case "home":
+          return <HomeView userId={device?.id ?? undefined} currency={device?.currency || "AED"} />
         case "admin-dashboard":
           return <AdminDashboardView deviceId={deviceId || 0} companyId={companyId} />
         case "profile":
@@ -822,7 +825,25 @@ export function Dashboard({
       {/* Top Navbar */}
       <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-card px-2 sm:px-4">
         <div className="flex items-center shrink-0 min-w-0 mr-1 sm:mr-3">
-          <div className="relative mr-1.5 sm:mr-3 h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0">
+          <div
+            className={cn(
+              "relative mr-1.5 sm:mr-3 h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0",
+              isAdminStaff && "cursor-pointer"
+            )}
+            onClick={() => {
+              if (isAdminStaff) setActiveTab("home")
+            }}
+            onKeyDown={(e) => {
+              if (isAdminStaff && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault()
+                setActiveTab("home")
+              }
+            }}
+            role={isAdminStaff ? "button" : undefined}
+            tabIndex={isAdminStaff ? 0 : undefined}
+            aria-label={isAdminStaff ? "Go to Home" : undefined}
+            title={isAdminStaff ? "Home" : undefined}
+          >
             {deviceLogo ? (
               <Image
                 src={deviceLogo}
