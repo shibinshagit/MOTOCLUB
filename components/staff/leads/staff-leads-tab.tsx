@@ -120,6 +120,7 @@ export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: Staf
     const res = await getLeadSummary({
       from: globalDateRange?.from,
       to: globalDateRange?.to,
+      onlyMine: !isAdmin,
     })
     if (res.success) {
       setSummary(res.data)
@@ -128,7 +129,7 @@ export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: Staf
     if (staffRes.success) {
       setStaffList(staffRes.data)
     }
-  }, [globalDateRange?.from, globalDateRange?.to])
+  }, [globalDateRange?.from, globalDateRange?.to, isAdmin])
 
   useEffect(() => {
     fetchSummary()

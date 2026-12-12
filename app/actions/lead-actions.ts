@@ -223,7 +223,7 @@ export async function getLeadProducts(leadId: number) {
   }
 }
 
-export async function getLeadSummary(params?: { from?: string; to?: string }) {
+export async function getLeadSummary(params?: { from?: string; to?: string; onlyMine?: boolean }) {
   const session = await getStaffSession()
   if (!session) return { success: false, data: {} }
 
@@ -238,6 +238,7 @@ export async function getLeadSummary(params?: { from?: string; to?: string }) {
     FROM crm_leads
     WHERE company_id = ${session.companyId}
       AND (device_id IS NULL OR device_id = ${session.deviceId})
+      AND (${params?.onlyMine ? session.staffId : null}::int IS NULL OR assigned_to = ${session.staffId})
       AND (${params?.from || null}::text IS NULL OR (created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${params?.from || null}::date)
       AND (${params?.to || null}::text IS NULL OR (created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${params?.to || null}::date)
   `
