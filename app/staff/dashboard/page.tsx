@@ -10,7 +10,7 @@ function StaffDashboardPageContent() {
 
   if (restoreError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50">
         <div className="text-center space-y-3">
           <p className="text-gray-700">{restoreError}</p>
           <button
@@ -27,7 +27,7 @@ function StaffDashboardPageContent() {
 
   if (!mounted || isRestoringSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50">
         <div className="text-center">
           <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-gray-400" />
           <p className="text-gray-500">Loading dashboard...</p>
@@ -43,7 +43,7 @@ export default function StaffDashboardPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50">
           <div className="text-center">
             <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-gray-400" />
             <p className="text-gray-500">Loading dashboard...</p>
