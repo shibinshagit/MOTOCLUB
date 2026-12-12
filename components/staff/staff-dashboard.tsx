@@ -309,7 +309,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
           onClick={() => { setActiveTab("home"); setIsMobileMenuOpen(false) }}
         >
           <LayoutDashboard className="mr-3 h-5 w-5" />
-          Dashboard Home
+          Dashboard
         </Button>
 
         <Button
@@ -323,15 +323,13 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
         <Button
           variant={activeTab === "leads" ? "secondary" : "ghost"}
-          className="w-full justify-between"
+          className="w-full justify-start"
           onClick={() => { setActiveTab("leads"); setIsMobileMenuOpen(false) }}
         >
-          <div className="flex items-center">
-            <Briefcase className="mr-3 h-5 w-5" />
-            CRM Leads
-          </div>
+          <Briefcase className="mr-3 h-5 w-5" />
+          CRM Leads
           {isNormalStaff && unreadLeadCount > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-1 ring-white">
+            <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-1 ring-white">
               {unreadLeadCount > 99 ? "99+" : unreadLeadCount}
             </span>
           )}
