@@ -708,9 +708,12 @@ export async function getStaffDashboardStats(deviceId: number, fromDate?: string
       sql`
         SELECT 
           COUNT(*)::int as total_orders,
-          COALESCE(SUM(total_amount), 0)::numeric as total_sales
+          COALESCE(SUM(received_amount), 0)::numeric as total_sales
         FROM sales
-        WHERE device_id = ${deviceId} AND staff_id = ${session.staffId} AND status != 'Cancelled'
+        WHERE device_id = ${deviceId} AND staff_id = ${session.staffId}
+          AND LOWER(TRIM(COALESCE(status, ''))) NOT IN ('cancelled', 'returned')
+          AND LOWER(TRIM(COALESCE(payment_status, ''))) NOT IN ('cancelled', 'returned')
+          AND LOWER(TRIM(COALESCE(delivery_status, ''))) NOT IN ('returned', 'failed')
           AND sale_date >= ${effectiveFrom}::date
           AND sale_date < ${effectiveToExclusive}::date
       `,
