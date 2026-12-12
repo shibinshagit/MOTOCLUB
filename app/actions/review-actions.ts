@@ -98,22 +98,200 @@ export async function getSaleReview(saleId: number): Promise<{
   }
 }
 
+export interface ProductReviewRecord {
+  id: number
+  product_id: number
+  sale_id: number | null
+  order_id: number | null
+  user_id: string | null
+  customer_name: string | null
+  rating: number
+  review: string
+  media_urls: ReviewMediaItem[]
+  created_at: string
+  updated_at: string
+}
+
 /**
- * Check which sale IDs already have a review
+ * Get existing product reviews for a sale's products by this customer
+ */
+export async function getOrderProductReviews(input: {
+  saleId: number
+  customerId?: number | string | null
+  productIds: number[]
+}): Promise<{
+  success: boolean
+  reviewsByProduct: Record<number, ProductReviewRecord>
+  message?: string
+}> {
+  noStore()
+  if (!input.productIds || input.productIds.length === 0) {
+    return { success: true, reviewsByProduct: {} }
+  }
+  try {
+    const customerKey = input.customerId != null ? String(input.customerId) : null
+    const rows = customerKey
+      ? await sql`
+          SELECT id, product_id, sale_id, order_id, user_id, customer_name, rating, review,
+                 COALESCE(media_urls, '[]'::jsonb) as media_urls, created_at, updated_at
+          FROM product_reviews
+          WHERE product_id = ANY(${input.productIds})
+            AND (user_id = ${customerKey} OR sale_id = ${input.saleId})
+          ORDER BY created_at DESC
+        `
+      : await sql`
+          SELECT id, product_id, sale_id, order_id, user_id, customer_name, rating, review,
+                 COALESCE(media_urls, '[]'::jsonb) as media_urls, created_at, updated_at
+          FROM product_reviews
+          WHERE product_id = ANY(${input.productIds})
+            AND sale_id = ${input.saleId}
+          ORDER BY created_at DESC
+        `
+
+    const reviewsByProduct: Record<number, ProductReviewRecord> = {}
+    for (const row of rows) {
+      const pid = Number(row.product_id)
+      if (!reviewsByProduct[pid]) {
+        reviewsByProduct[pid] = {
+          id: row.id,
+          product_id: pid,
+          sale_id: row.sale_id ?? null,
+          order_id: row.order_id ?? null,
+          user_id: row.user_id ?? null,
+          customer_name: row.customer_name ?? null,
+          rating: Number(row.rating) || 0,
+          review: row.review || "",
+          media_urls: parseMediaUrls(row.media_urls),
+          created_at: row.created_at ? new Date(row.created_at).toISOString() : "",
+          updated_at: row.updated_at ? new Date(row.updated_at).toISOString() : "",
+        }
+      }
+    }
+    return { success: true, reviewsByProduct }
+  } catch (error: any) {
+    console.error("getOrderProductReviews error:", error)
+    return { success: false, reviewsByProduct: {}, message: error.message || "Failed to load product reviews" }
+  }
+}
+
+/**
+ * Save a product review for a customer from a sale order (one review per product per customer)
+ */
+export async function saveProductReview(input: {
+  saleId: number
+  productId: number
+  customerId?: number | string | null
+  customerName?: string | null
+  rating: number
+  reviewText: string
+  mediaUrls: ReviewMediaItem[]
+}): Promise<{
+  success: boolean
+  review?: ProductReviewRecord
+  message?: string
+}> {
+  try {
+    await getStaffSession()
+
+    if (!input.productId) {
+      return { success: false, message: "Product ID is required" }
+    }
+    const rating = Math.round(Number(input.rating))
+    if (!rating || rating < 1 || rating > 5) {
+      return { success: false, message: "Please select a rating between 1 and 5 stars" }
+    }
+
+    const customerKey = input.customerId != null ? String(input.customerId) : null
+
+    // Enforce one review per product per customer
+    const existing = customerKey
+      ? await sql`
+          SELECT id FROM product_reviews
+          WHERE product_id = ${input.productId}
+            AND (user_id = ${customerKey} OR sale_id = ${input.saleId})
+          LIMIT 1
+        `
+      : await sql`
+          SELECT id FROM product_reviews
+          WHERE product_id = ${input.productId}
+            AND sale_id = ${input.saleId}
+          LIMIT 1
+        `
+
+    if (existing.length > 0) {
+      return { success: false, message: "Already reviewed by this customer" }
+    }
+
+    const mediaJson = JSON.stringify(input.mediaUrls || [])
+    const inserted = await sql`
+      INSERT INTO product_reviews (
+        product_id,
+        sale_id,
+        user_id,
+        customer_name,
+        rating,
+        review,
+        media_urls,
+        created_at,
+        updated_at
+      ) VALUES (
+        ${input.productId},
+        ${input.saleId},
+        ${customerKey},
+        ${input.customerName || null},
+        ${rating},
+        ${input.reviewText || ""},
+        ${mediaJson}::jsonb,
+        NOW(),
+        NOW()
+      )
+      RETURNING *
+    `
+
+    revalidatePath("/staff/dashboard")
+    revalidatePath("/dashboard")
+
+    const saved = inserted[0]
+    return {
+      success: true,
+      review: {
+        id: saved.id,
+        product_id: Number(saved.product_id),
+        sale_id: saved.sale_id ?? null,
+        order_id: saved.order_id ?? null,
+        user_id: saved.user_id ?? null,
+        customer_name: saved.customer_name ?? null,
+        rating: Number(saved.rating),
+        review: saved.review || "",
+        media_urls: parseMediaUrls(saved.media_urls),
+        created_at: saved.created_at ? new Date(saved.created_at).toISOString() : "",
+        updated_at: saved.updated_at ? new Date(saved.updated_at).toISOString() : "",
+      },
+    }
+  } catch (error: any) {
+    console.error("saveProductReview error:", error)
+    return { success: false, message: error.message || "Failed to save review" }
+  }
+}
+
+/**
+ * Check which sale IDs already have at least one product review
  */
 export async function getSalesWithReviews(saleIds: number[]): Promise<Record<number, boolean>> {
   noStore()
   if (!saleIds || saleIds.length === 0) return {}
   try {
     const rows = await sql`
-      SELECT sale_id 
-      FROM sale_reviews 
+      SELECT DISTINCT sale_id
+      FROM product_reviews
       WHERE sale_id = ANY(${saleIds})
     `
 
     const reviewMap: Record<number, boolean> = {}
     for (const r of rows) {
-      reviewMap[Number(r.sale_id)] = true
+      if (r.sale_id != null) {
+        reviewMap[Number(r.sale_id)] = true
+      }
     }
     return reviewMap
   } catch (error) {
