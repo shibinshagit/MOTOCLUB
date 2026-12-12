@@ -83,7 +83,7 @@ import { selectDateRange } from "@/store/slices/dateRangeSlice"
 
 type TabType = "home" | "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
 
-const DEFAULT_CONTENT_TAB: TabType = "sale"
+const DEFAULT_CONTENT_TAB: TabType = "home"
 
 interface DashboardProps {
   onLogout?: () => void
