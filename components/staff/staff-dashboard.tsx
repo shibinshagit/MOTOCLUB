@@ -75,7 +75,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
       }
       return initialTab
     }
-    if (activeStaff?.role === "media_manager") return "inventory"
+    if (activeStaff?.role === "media_manager") return "store-home"
     return "store-home"
   })
 
@@ -262,6 +262,15 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
       return (
         <nav className="flex-1 space-y-1 p-2">
           <Button
+            variant={activeTab === "store-home" ? "secondary" : "ghost"}
+            className="w-full justify-start"
+            onClick={() => { setActiveTab("store-home"); setIsMobileMenuOpen(false) }}
+          >
+            <Home className="mr-3 h-5 w-5" />
+            Home
+          </Button>
+
+          <Button
             variant={activeTab === "inventory" ? "secondary" : "ghost"}
             className="w-full justify-start"
             onClick={() => { setActiveTab("inventory"); setIsMobileMenuOpen(false) }}
@@ -305,16 +314,14 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
     return (
       <nav className="flex-1 space-y-1 p-2">
-        {!isMediaManager && (
-          <Button
-            variant={activeTab === "store-home" ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => { setActiveTab("store-home"); setIsMobileMenuOpen(false) }}
-          >
-            <Home className="mr-3 h-5 w-5" />
-            Home
-          </Button>
-        )}
+        <Button
+          variant={activeTab === "store-home" ? "secondary" : "ghost"}
+          className="w-full justify-start"
+          onClick={() => { setActiveTab("store-home"); setIsMobileMenuOpen(false) }}
+        >
+          <Home className="mr-3 h-5 w-5" />
+          Home
+        </Button>
 
         <Button
           variant={activeTab === "home" ? "secondary" : "ghost"}
