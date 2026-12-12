@@ -146,14 +146,14 @@ export function Dashboard({
       activeStaff?.role !== "staff" &&
       activeStaff?.role !== "partner",
   )
-  const defaultContentTab: TabType = isPurchaseManager && onlyPosUpdatedSales && !hideProductsToPurchaseTab ? "products-to-purchase" : DEFAULT_CONTENT_TAB
+  const defaultContentTab: TabType = DEFAULT_CONTENT_TAB
 
   const resolveTab = useCallback((param: TabType | "stock" | "home" | "sales-orders" | null): TabType => {
     if (param === "stock") return "product"
-    if (param === "sales" || param === "sales-orders" || param === "home") return "sale"
+    if (param === "sales" || param === "sales-orders") return "sale"
     if (
       param &&
-      ["sale", "sales", "purchase", "product", "trending", "customer", "transfer", "accounting", "supplier", "platform", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
+      ["home", "sale", "sales", "purchase", "product", "trending", "customer", "transfer", "accounting", "supplier", "platform", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
         param,
       )
     ) {
@@ -198,9 +198,14 @@ export function Dashboard({
 
       const isAdminSession = !activeStaff || activeStaff.role === "admin"
 
-      // Admin Dashboard & Home are strictly reserved for Admin sessions
-      if (tabId === "admin-dashboard" || tabId === "home") {
+      // Admin Dashboard is strictly reserved for Admin sessions
+      if (tabId === "admin-dashboard") {
         return Boolean(isAdminSession)
+      }
+
+      // Home is available for Admin, Purchase Manager, and Logistics
+      if (tabId === "home") {
+        return Boolean(isAdminSession || isPurchaseManager || isLogistics)
       }
       
       // Profile page is available for any authenticated staff session
@@ -828,21 +833,21 @@ export function Dashboard({
           <div
             className={cn(
               "relative mr-1.5 sm:mr-3 h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0",
-              isAdminStaff && "cursor-pointer"
+              (isAdminStaff || isPurchaseManager || isLogistics) && "cursor-pointer"
             )}
             onClick={() => {
-              if (isAdminStaff) setActiveTab("home")
+              if (isAdminStaff || isPurchaseManager || isLogistics) setActiveTab("home")
             }}
             onKeyDown={(e) => {
-              if (isAdminStaff && (e.key === "Enter" || e.key === " ")) {
+              if ((isAdminStaff || isPurchaseManager || isLogistics) && (e.key === "Enter" || e.key === " ")) {
                 e.preventDefault()
                 setActiveTab("home")
               }
             }}
-            role={isAdminStaff ? "button" : undefined}
-            tabIndex={isAdminStaff ? 0 : undefined}
-            aria-label={isAdminStaff ? "Go to Home" : undefined}
-            title={isAdminStaff ? "Home" : undefined}
+            role={isAdminStaff || isPurchaseManager || isLogistics ? "button" : undefined}
+            tabIndex={isAdminStaff || isPurchaseManager || isLogistics ? 0 : undefined}
+            aria-label={isAdminStaff || isPurchaseManager || isLogistics ? "Go to Home" : undefined}
+            title={isAdminStaff || isPurchaseManager || isLogistics ? "Home" : undefined}
           >
             {deviceLogo ? (
               <Image
