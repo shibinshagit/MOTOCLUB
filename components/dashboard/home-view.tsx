@@ -10,9 +10,28 @@ interface TrendingProduct {
   id: number
   name: string
   category_name?: string | null
+  image_urls?: string[] | string | null
   image_url?: string | null
   mrp?: number | string | null
   msp?: number | string | null
+}
+
+function getProductImageUrl(product: TrendingProduct): string | null {
+  if (Array.isArray(product.image_urls)) {
+    const first = product.image_urls.find((u) => typeof u === "string" && u.trim().length > 0)
+    if (first) return first
+  } else if (typeof product.image_urls === "string" && product.image_urls.trim()) {
+    try {
+      const parsed = JSON.parse(product.image_urls)
+      if (Array.isArray(parsed)) {
+        const first = parsed.find((u) => typeof u === "string" && u.trim().length > 0)
+        if (first) return first
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+  return typeof product.image_url === "string" && product.image_url.trim() ? product.image_url : null
 }
 
 interface HomeViewProps {
@@ -64,8 +83,7 @@ export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
             <Flame className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-gray-900">Home</h1>
-            <p className="text-xs text-muted-foreground">Top 10 Trending Products</p>
+            <h1 className="text-xl font-bold tracking-tight text-gray-900">Trending Products</h1>
           </div>
         </div>
       </div>
@@ -94,6 +112,7 @@ export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
           {products.map((product) => {
             const mrp = Number(product.mrp ?? 0)
             const msp = Number(product.msp ?? 0)
+            const imageUrl = getProductImageUrl(product)
 
             return (
               <div
@@ -101,13 +120,13 @@ export default function HomeView({ userId, currency = "AED" }: HomeViewProps) {
                 className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="relative aspect-square w-full overflow-hidden bg-muted/40">
-                  {product.image_url ? (
+                  {imageUrl ? (
                     <Image
-                      src={product.image_url}
+                      src={imageUrl}
                       alt={product.name}
                       fill
                       className="object-cover transition-transform duration-300 group-hover:scale-105"
-                      unoptimized={product.image_url.includes("blob.vercel-storage.com")}
+                      unoptimized={imageUrl.includes("blob.vercel-storage.com")}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-gray-300">
