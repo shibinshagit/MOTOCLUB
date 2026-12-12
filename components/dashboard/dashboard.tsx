@@ -269,7 +269,7 @@ export function Dashboard({
       : []),
     { id: "purchase", icon: <Receipt className="h-4 w-4" />, label: "Purchase" },
     { id: "customer", icon: <User className="h-4 w-4" />, label: "Customers" },
-    { id: "crm-leads", icon: <ClipboardList className="h-4 w-4" />, label: "CRM Leads" },
+    { id: "crm-leads", icon: <ClipboardList className="h-4 w-4" />, label: "Leads" },
     { id: "attendance", icon: <CalendarDays className="h-4 w-4" />, label: "Attendance" },
     { id: "supplier", icon: <Truck className="h-4 w-4" />, label: "Suppliers" },
     { id: "transfer", icon: <ArrowRightLeft className="h-4 w-4" />, label: "Transfers" },
