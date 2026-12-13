@@ -22,7 +22,8 @@ import {
   Receipt,
   Calendar,
 } from "lucide-react"
-import { collectCustomerCredit } from "@/app/actions/customer-payment-actions"
+import { collectCustomerCredit, getCustomerAdvanceSummary } from "@/app/actions/customer-payment-actions"
+import { Switch } from "@/components/ui/switch"
 import type { CustomerPaymentAllocation } from "@/app/actions/customer-payment-actions"
 import { getCustomerSales } from "@/app/actions/customer-actions"
 import { useSelector } from "react-redux"
@@ -73,6 +74,9 @@ export default function PayCustomerCreditModal({
     remainingCredit: number
     customerName: string
   } | null>(null)
+  const [advanceBalance, setAdvanceBalance] = useState(0)
+  const [useAdvanceBalance, setUseAdvanceBalance] = useState(false)
+  const [advanceToApply, setAdvanceToApply] = useState("")
 
   const currency = useSelector((state: RootState) => state.device.currency) || "AED"
   const formatCurrency = (amount: number) => formatMoney(amount, currency)
@@ -96,6 +100,13 @@ export default function PayCustomerCreditModal({
   useEffect(() => {
     if (isOpen && customer?.customer_id) {
       setLoadingSales(true)
+      getCustomerAdvanceSummary(customer.customer_id)
+        .then((res) => {
+          if (res.success && res.data) {
+            setAdvanceBalance(res.data.advanceBalance)
+          }
+        })
+        .catch(() => {})
       getCustomerSales(customer.customer_id, companyId, deviceId, { pendingOnly: true })
         .then((res) => {
           if (res.success && Array.isArray(res.data)) {
@@ -189,13 +200,15 @@ export default function PayCustomerCreditModal({
     e.preventDefault()
     setError(null)
 
-    const amount = Number.parseFloat(paymentAmount)
-    if (!amount || amount <= 0) {
-      setError("Please enter a valid payment amount")
+    const amount = Number.parseFloat(paymentAmount) || 0
+    const advanceAmount = useAdvanceBalance ? Math.max(0, Number.parseFloat(advanceToApply) || 0) : 0
+
+    if (amount <= 0 && advanceAmount <= 0) {
+      setError("Please enter a valid payment amount or Advance Balance to apply")
       return
     }
-    if (amount > maxAmount + 0.01) {
-      setError(`Payment cannot exceed outstanding balance of ${formatCurrency(maxAmount)}`)
+    if (advanceAmount > advanceBalance + 0.001) {
+      setError(`Advance Balance to apply cannot exceed ${formatCurrency(advanceBalance)}`)
       return
     }
 
@@ -222,6 +235,7 @@ export default function PayCustomerCreditModal({
         notes.trim() || undefined,
         finalPaymentDate,
         targetIds,
+        advanceAmount,
       )
 
       if (result.success && result.data) {
@@ -446,21 +460,69 @@ export default function PayCustomerCreditModal({
                   )}
                 </div>
 
+                {advanceBalance > 0 && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          id="useCustomerAdvanceToggle"
+                          checked={useAdvanceBalance}
+                          onCheckedChange={(checked) => {
+                            setUseAdvanceBalance(checked)
+                            if (checked) {
+                              setAdvanceToApply(Math.min(advanceBalance, maxAmount).toFixed(2))
+                            } else {
+                              setAdvanceToApply("")
+                            }
+                          }}
+                        />
+                        <Label htmlFor="useCustomerAdvanceToggle" className="text-sm font-semibold text-blue-900 cursor-pointer">
+                          Apply Advance Balance
+                        </Label>
+                      </div>
+                      <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-300 text-xs font-semibold">
+                        Advance Balance: {formatCurrency(advanceBalance)}
+                      </Badge>
+                    </div>
+                    {useAdvanceBalance && (
+                      <div className="space-y-1">
+                        <Label htmlFor="customer-advance-apply" className="text-xs text-blue-800">
+                          Advance Balance to Apply
+                        </Label>
+                        <Input
+                          id="customer-advance-apply"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max={Math.min(advanceBalance, maxAmount)}
+                          value={advanceToApply}
+                          onChange={(e) => setAdvanceToApply(e.target.value)}
+                          placeholder="0.00"
+                          className="bg-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="customer-pay-amount">Amount *</Label>
+                    <Label htmlFor="customer-pay-amount">Amount</Label>
                     <Input
                       id="customer-pay-amount"
                       type="number"
                       step="0.01"
-                      min="0.01"
-                      max={maxAmount}
+                      min="0"
                       value={paymentAmount}
                       onChange={(e) => setPaymentAmount(e.target.value)}
                       placeholder="0.00"
-                      required
                     />
-                    <p className="text-xs text-gray-500">Maximum: {formatCurrency(maxAmount)}</p>
+                    <p className="text-xs text-gray-500">Outstanding: {formatCurrency(maxAmount)}</p>
+                    {(Number.parseFloat(paymentAmount) || 0) > maxAmount && (
+                      <p className="text-xs font-medium text-blue-700">
+                        Excess stored as Advance Balance: {formatCurrency((Number.parseFloat(paymentAmount) || 0) - maxAmount)}
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">

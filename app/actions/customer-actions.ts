@@ -685,6 +685,7 @@ export type CustomerSettlementSummary = {
   still_to_collect: number
   open_sale_count: number
   last_credit_sale_date?: string | null
+  advance_balance?: number
 }
 
 export async function getCustomerSettlementSummaries(
@@ -750,6 +751,27 @@ export async function getCustomerSettlementSummaries(
           ORDER BY still_to_collect DESC, c.name ASC
         `) as any[])
 
+    const advanceMap = new Map<number, number>()
+    try {
+      const advRows = (await sql`
+        SELECT
+          customer_id,
+          GREATEST(
+            COALESCE(SUM(CASE WHEN entry_type = 'advance' THEN amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN entry_type = 'refund' THEN amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN entry_type = 'used' THEN amount ELSE 0 END), 0),
+            0
+          ) AS advance_balance
+        FROM customer_advance_ledger
+        GROUP BY customer_id
+      `) as any[]
+      for (const r of advRows) {
+        advanceMap.set(Number(r.customer_id), Number(r.advance_balance || 0))
+      }
+    } catch {
+      // customer_advance_ledger may not exist yet
+    }
+
     const data: CustomerSettlementSummary[] = rows.map((row) => ({
       customer_id: Number(row.customer_id),
       customer_name: String(row.customer_name || `Customer #${row.customer_id}`),
@@ -759,6 +781,7 @@ export async function getCustomerSettlementSummaries(
       still_to_collect: Number(row.still_to_collect || 0),
       open_sale_count: Number(row.open_sale_count || 0),
       last_credit_sale_date: row.last_credit_sale_date ? String(row.last_credit_sale_date) : null,
+      advance_balance: advanceMap.get(Number(row.customer_id)) || 0,
     }))
 
     return { success: true, data }
