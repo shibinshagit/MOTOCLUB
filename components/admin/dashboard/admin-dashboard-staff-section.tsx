@@ -44,16 +44,16 @@ interface AdminDashboardStaffSectionProps {
   deviceId?: number
 }
 
+const EXCLUDED_STAFF_ROLES = new Set(["viewer", "partner"])
+
 const ROLE_ORDER: string[] = [
   "admin",
-  "viewer",
   "analytics",
   "media manager",
   "staff",
   "sales staff",
   "purchase manager",
   "logistics",
-  "partner",
 ]
 
 function getRoleSortIndex(role: string): number {
@@ -98,7 +98,12 @@ export default function AdminDashboardStaffSection({
   const navbarDateRange = useAppSelector(selectDateRange)
 
   const activeStaff = useMemo(
-    () => data.activity.filter((member) => member.isActive),
+    () =>
+      data.activity.filter(
+        (member) =>
+          member.isActive &&
+          !EXCLUDED_STAFF_ROLES.has((member.role || "").trim().toLowerCase())
+      ),
     [data.activity]
   )
 
