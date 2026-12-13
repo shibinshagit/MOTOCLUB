@@ -13,6 +13,7 @@ import { useDispatch } from "react-redux"
 import { updateProduct } from "@/store/slices/productSlice"
 import StaffMediaEditModal from "@/components/staff/staff-media-edit-modal"
 import { ProductMediaViewerModal } from "@/components/products/product-media-viewer-modal"
+import { parseProductMedia } from "@/lib/product-media"
 
 import { ShareProductButton } from "@/components/shared/share-product-button"
 import { getDeviceCurrency } from "@/app/actions/dashboard-actions"
@@ -242,23 +243,12 @@ export function ProductDetailPanel({
   const productLinks = useMemo(() => parseProductLinks(currentProduct.link), [currentProduct.link])
   const mediaVideoUrl = typeof currentProduct.video_url === "string" && currentProduct.video_url.trim() ? currentProduct.video_url : null
   const mediaItems = useMemo(() => {
-    const items: Array<{ type: "image" | "video"; url: string; title?: string }> = []
-    mediaImageUrls.forEach((url, i) => {
-      items.push({
-        type: "image",
-        url,
-        title: `${currentProduct?.name || "Product"} - Photo ${i + 1}`,
-      })
-    })
-    if (mediaVideoUrl) {
-      items.push({
-        type: "video",
-        url: mediaVideoUrl,
-        title: `${currentProduct?.name || "Product"} - Video`,
-      })
-    }
-    return items
-  }, [mediaImageUrls, mediaVideoUrl, currentProduct?.name])
+    return parseProductMedia(currentProduct).map((item, i) => ({
+      type: item.type,
+      url: item.url,
+      title: `${currentProduct?.name || "Product"} - ${item.type === "video" ? "Video" : "Photo"} ${i + 1}`,
+    }))
+  }, [currentProduct])
   const platformStatuses = [
     { key: "amazon", label: "Amazon", status: currentProduct.amazon_status || "not_listed" },
     { key: "flipkart", label: "Flipkart", status: currentProduct.flipkart_status || "not_listed" },
@@ -684,7 +674,12 @@ export function ProductDetailPanel({
           <PanelSection title="Media">
               <div className="flex items-center justify-between gap-2 px-4 pt-3">
                 <p className="text-xs text-slate-500">
-                  {mediaImageUrls.length} of 4 photos{mediaVideoUrl ? " + video" : ""}
+                  {(() => {
+                    const allMedia = parseProductMedia(currentProduct)
+                    const photoCount = allMedia.filter((m) => m.type === "image").length
+                    const videoCount = allMedia.filter((m) => m.type === "video").length
+                    return `${photoCount} photo${photoCount === 1 ? "" : "s"}${videoCount > 0 ? ` + ${videoCount} video${videoCount === 1 ? "" : "s"}` : ""}`
+                  })()}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button
@@ -716,51 +711,69 @@ export function ProductDetailPanel({
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
-                {mediaImageUrls.map((url, index) => (
-                  <button
-                    key={`${url}-${index}`}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMediaIndex(index)
-                      setIsMediaViewerOpen(true)
-                    }}
-                    className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white text-left transition hover:border-brand-blue hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
-                    title="Click to view full photo with zoom"
-                  >
-                    <img
-                      src={url}
-                      alt={`${currentProduct.name} ${index + 1}`}
-                      className="h-24 w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
-                      <span className="flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm shadow">
-                        <ZoomIn className="h-3 w-3" />
-                        View
-                      </span>
-                    </div>
-                  </button>
-                ))}
-                {mediaVideoUrl ? (
-                  <div className="col-span-2 overflow-hidden rounded-lg border border-slate-200 bg-white p-1 md:col-span-4">
-                    <div className="relative group">
-                      <video controls className="max-h-40 w-full rounded-md">
-                        <source src={mediaVideoUrl} />
-                      </video>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMediaIndex(mediaImageUrls.length)
-                          setIsMediaViewerOpen(true)
-                        }}
-                        className="absolute top-2 right-2 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm opacity-90 hover:opacity-100 transition shadow hover:bg-black/90"
-                        title="Open video in viewer"
+                {parseProductMedia(currentProduct).map((item, index) =>
+                  item.type === "image" ? (
+                    <button
+                      key={`${item.url}-${index}`}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMediaIndex(index)
+                        setIsMediaViewerOpen(true)
+                      }}
+                      className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white text-left transition hover:border-brand-blue hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
+                      title="Click to view full photo with zoom"
+                    >
+                      <img
+                        src={item.url}
+                        alt={`${currentProduct.name} ${index + 1}`}
+                        className="h-24 w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span
+                        className={`absolute top-1.5 right-1.5 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow ${
+                          item.priority === 1 ? "bg-emerald-600" : "bg-amber-600"
+                        }`}
                       >
-                        <Maximize2 className="h-3 w-3" />
-                        Expand
-                      </button>
+                        {item.priority}
+                      </span>
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className="flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm shadow">
+                          <ZoomIn className="h-3 w-3" />
+                          View
+                        </span>
+                      </div>
+                    </button>
+                  ) : (
+                    <div
+                      key={`${item.url}-${index}`}
+                      className="col-span-2 overflow-hidden rounded-lg border border-slate-200 bg-white p-1 md:col-span-4"
+                    >
+                      <div className="relative group">
+                        <video controls className="max-h-40 w-full rounded-md">
+                          <source src={item.url} />
+                        </video>
+                        <span
+                          className={`absolute top-2 left-2 z-10 rounded px-1.5 py-0.5 text-[10px] font-bold text-white shadow ${
+                            item.priority === 1 ? "bg-emerald-600" : "bg-amber-600"
+                          }`}
+                        >
+                          Priority {item.priority}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMediaIndex(index)
+                            setIsMediaViewerOpen(true)
+                          }}
+                          className="absolute top-2 right-2 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm opacity-90 hover:opacity-100 transition shadow hover:bg-black/90"
+                          title="Open video in viewer"
+                        >
+                          <Maximize2 className="h-3 w-3" />
+                          Expand
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : null}
+                  )
+                )}
               </div>
           </PanelSection>
 

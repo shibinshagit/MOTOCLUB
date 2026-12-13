@@ -218,7 +218,21 @@ export function ensureDateTime(dateInput?: Date | string | null): Date {
   const isLocalMidnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0
 
   if (isUtcMidnight || isIstMidnight || isLocalMidnight) {
-    d.setUTCHours(now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds())
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000 // +05:30
+    const istDate = new Date(d.getTime() + IST_OFFSET_MS)
+    const istNow = new Date(now.getTime() + IST_OFFSET_MS)
+
+    const combinedIstMs = Date.UTC(
+      istDate.getUTCFullYear(),
+      istDate.getUTCMonth(),
+      istDate.getUTCDate(),
+      istNow.getUTCHours(),
+      istNow.getUTCMinutes(),
+      istNow.getUTCSeconds(),
+      istNow.getUTCMilliseconds()
+    )
+
+    return new Date(combinedIstMs - IST_OFFSET_MS)
   }
 
   return d

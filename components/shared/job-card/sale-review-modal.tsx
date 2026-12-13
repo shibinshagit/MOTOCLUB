@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
 import { 
-  getSaleReview, 
-  saveSaleReview, 
+  getOrderProductReviews,
+  saveProductReview,
   deleteReviewMediaFile, 
   ReviewMediaItem, 
-  SaleReviewRecord 
+  ProductReviewRecord
 } from "@/app/actions/review-actions"
 import { uploadReviewFileFromClient } from "@/lib/blob-client-upload"
 import { 
@@ -43,10 +43,33 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
   const [uploadProgressText, setUploadProgressText] = useState("")
 
   const [reviewId, setReviewId] = useState<number | null>(null)
+  const [rating, setRating] = useState<number>(5)
   const [reviewText, setReviewText] = useState("")
   const [mediaList, setMediaList] = useState<ReviewMediaItem[]>([])
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
   const [staffName, setStaffName] = useState<string | null>(null)
+
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
+  const [reviewsByProduct, setReviewsByProduct] = useState<Record<number, ProductReviewRecord>>({})
+
+  const orderProducts = (() => {
+    const rawItems = sale?.items || sale?.sale_items || sale?.products || []
+    const seen = new Set<number>()
+    const list: { product_id: number; name: string }[] = []
+    for (const item of rawItems) {
+      const pid = Number(item?.product_id ?? item?.id)
+      if (!pid || seen.has(pid)) continue
+      seen.add(pid)
+      list.push({
+        product_id: pid,
+        name: item?.product_name || item?.name || `Product #${pid}`,
+      })
+    }
+    return list
+  })()
+
+  const existingReview = selectedProductId ? reviewsByProduct[selectedProductId] : undefined
+  const isAlreadyReviewed = Boolean(existingReview)
 
   // Active video preview in modal
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null)
@@ -59,32 +82,29 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
     let isMounted = true
     setLoading(true)
     setReviewText("")
+    setRating(5)
     setMediaList([])
     setReviewId(null)
     setUpdatedAt(null)
     setStaffName(null)
+    setReviewsByProduct({})
 
-    getSaleReview(sale.id)
+    const productIds = orderProducts.map((p) => p.product_id)
+    if (productIds.length > 0) {
+      setSelectedProductId(productIds[0])
+    } else {
+      setSelectedProductId(null)
+    }
+
+    getOrderProductReviews({
+      saleId: sale.id,
+      customerId: sale.customer_id ?? null,
+      productIds,
+    })
       .then((res) => {
         if (!isMounted) return
-        if (res.success && res.review) {
-          setReviewId(res.review.id)
-          setReviewText(res.review.review_text || "")
-
-          const rawMedia = res.review.media_urls
-          let parsedMedia: ReviewMediaItem[] = []
-          if (Array.isArray(rawMedia)) {
-            parsedMedia = rawMedia
-          } else if (typeof rawMedia === "string") {
-            try {
-              const p = JSON.parse(rawMedia)
-              parsedMedia = Array.isArray(p) ? p : []
-            } catch (_) {}
-          }
-          setMediaList(parsedMedia)
-
-          setUpdatedAt(res.review.updated_at || null)
-          setStaffName(res.review.staff_name || null)
+        if (res.success) {
+          setReviewsByProduct(res.reviewsByProduct || {})
         }
       })
       .catch((err) => {
@@ -194,17 +214,25 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
   }
 
   const handleSave = async () => {
-    if (!sale?.id) return
+    if (!sale?.id || !selectedProductId || isAlreadyReviewed) return
 
     setSaving(true)
     try {
-      const res = await saveSaleReview({
+      const res = await saveProductReview({
         saleId: sale.id,
+        productId: selectedProductId,
+        customerId: sale.customer_id ?? null,
+        customerName: sale.customer_name || null,
+        rating,
         reviewText: reviewText.trim(),
         mediaUrls: mediaList,
       })
 
-      if (res.success) {
+      if (res.success && res.review) {
+        setReviewsByProduct((prev) => ({
+          ...prev,
+          [selectedProductId]: res.review!,
+        }))
         const count = mediaList.length
         const mediaMsg = count > 0 ? ` with ${count} media file${count > 1 ? "s" : ""}` : ""
         toast({
@@ -287,25 +315,110 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
           </div>
         ) : (
           <div className="p-6 space-y-6">
-            {/* Review Text */}
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-slate-800 flex items-center justify-between">
-                <span>Review / Feedback Remarks</span>
-                {updatedAt && (
-                  <span className="text-[11px] font-normal text-slate-400">
-                    Last saved: {new Date(updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
-                    {staffName ? ` by ${staffName}` : ""}
+            {/* Product Selector */}
+            {orderProducts.length > 0 && (
+              <div className="space-y-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Select Product ({orderProducts.length})
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {orderProducts.map((prod) => {
+                    const isSelected = selectedProductId === prod.product_id
+                    const reviewed = Boolean(reviewsByProduct[prod.product_id])
+                    return (
+                      <button
+                        key={prod.product_id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProductId(prod.product_id)
+                          setReviewText("")
+                          setRating(5)
+                          setMediaList([])
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                          isSelected
+                            ? "bg-amber-50 border-amber-400 text-amber-900"
+                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate max-w-[180px]">{prod.name}</span>
+                        {reviewed && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {isAlreadyReviewed && existingReview ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Already Reviewed by this Customer
                   </span>
+                  {existingReview.created_at && (
+                    <span className="text-[11px] text-slate-500">
+                      {new Date(existingReview.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      className={`h-4 w-4 ${
+                        star <= existingReview.rating ? "fill-amber-400 text-amber-400" : "text-slate-300"
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-1.5 text-xs font-semibold text-slate-700">{existingReview.rating}/5</span>
+                </div>
+                {existingReview.review && (
+                  <p className="text-sm text-slate-700 bg-white p-3 rounded border border-emerald-100">
+                    {existingReview.review}
+                  </p>
                 )}
-              </label>
-              <Textarea
-                placeholder="Write customer feedback, comments, experience, or testimonial..."
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
-                rows={4}
-                className="resize-none text-sm"
-              />
-            </div>
+              </div>
+            ) : (
+              <>
+                {/* Star Rating */}
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-800 block">
+                    Rating (1–5 Stars)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setRating(star)}
+                        className="p-1 rounded hover:bg-amber-50 transition-colors"
+                      >
+                        <Star
+                          className={`h-6 w-6 ${
+                            star <= rating ? "fill-amber-400 text-amber-400" : "text-slate-300"
+                          }`}
+                        />
+                      </button>
+                    ))}
+                    <span className="ml-2 text-xs font-semibold text-slate-600">{rating} / 5</span>
+                  </div>
+                </div>
+
+                {/* Review Text */}
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-800 flex items-center justify-between">
+                    <span>Review / Feedback Remarks</span>
+                  </label>
+                  <Textarea
+                    placeholder="Write customer feedback, comments, experience, or testimonial..."
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    rows={4}
+                    className="resize-none text-sm"
+                  />
+                </div>
 
             {/* Media Upload (Images & Videos) */}
             <div className="space-y-3">
@@ -424,6 +537,8 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -445,7 +560,7 @@ export function SaleReviewModal({ isOpen, onClose, sale, onSaved }: SaleReviewMo
               type="button"
               size="sm"
               onClick={handleSave}
-              disabled={saving || uploading || loading}
+              disabled={saving || uploading || loading || isAlreadyReviewed || !selectedProductId}
               className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5 shadow-sm"
             >
               {saving ? (

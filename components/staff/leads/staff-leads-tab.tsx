@@ -1,14 +1,14 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { 
-  getLeads, 
-  getLeadSummary, 
-  getLeadDetails, 
+import {
+  getLeads,
+  getLeadSummary,
+  getLeadDetails,
   getLeadProducts,
-  updateLeadStatus, 
-  updateLeadNotes, 
-  getCompanyStaff, 
+  updateLeadStatus,
+  updateLeadNotes,
+  getCompanyStaff,
   assignLead,
   saveLeadFollowUpAndVehicle,
   setLeadFollowUp,
@@ -38,14 +38,19 @@ import { LeadFollowUpsSection } from "./lead-follow-ups-section"
 const STATUSES = ['All', 'New', 'Assigned', 'Contacted', 'Follow Up', 'Interested', 'Converted', 'Lost', 'Invalid']
 const MUTABLE_STATUSES = ['New', 'Assigned', 'Contacted', 'Follow Up', 'Interested', 'Converted', 'Lost', 'Invalid']
 
-export default function StaffLeadsTab() {
+interface StaffLeadsTabProps {
+  isAdmin?: boolean
+  globalDateRange?: { from?: string; to?: string; preset?: string }
+}
+
+export default function StaffLeadsTab({ isAdmin = false, globalDateRange }: StaffLeadsTabProps) {
   const activeStaff = useAppSelector(selectActiveStaff)
   const deviceId = useAppSelector(selectDeviceId)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [leads, setLeads] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [summary, setSummary] = useState<any>({})
-  
+
   // Pagination & Filters
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -53,9 +58,9 @@ export default function StaffLeadsTab() {
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("All")
-  const [assignedFilter, setAssignedFilter] = useState("all") // all, mine, unassigned
+  const [assignedFilter, setAssignedFilter] = useState(isAdmin ? "all" : "mine") // all, mine, unassigned
   const [followUpFilter, setFollowUpFilter] = useState("all") // all, today, upcoming, overdue
-  
+
   // Modal State
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null)
   const [selectedLead, setSelectedLead] = useState<any>(null)
@@ -63,7 +68,7 @@ export default function StaffLeadsTab() {
   const [activities, setActivities] = useState<any[]>([])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalLoading, setModalLoading] = useState(false)
-  
+
   // Conversion State
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false)
   const [converting, setConverting] = useState(false)
@@ -78,10 +83,10 @@ export default function StaffLeadsTab() {
   const [editVehicle, setEditVehicle] = useState("")
   const [editYear, setEditYear] = useState("")
   const [saving, setSaving] = useState(false)
-  
+
   // Staff
   const [staffList, setStaffList] = useState<any[]>([])
-  
+
   const { toast } = useToast()
 
   useEffect(() => {
@@ -94,23 +99,29 @@ export default function StaffLeadsTab() {
 
   const fetchLeads = useCallback(async () => {
     setLoading(true)
-    const res = await getLeads({ 
-      page, 
+    const res = await getLeads({
+      page,
       pageSize,
-      search: debouncedSearch, 
+      search: debouncedSearch,
       status: statusFilter,
       assigned_filter: assignedFilter,
-      follow_up_filter: followUpFilter
+      follow_up_filter: followUpFilter,
+      from: globalDateRange?.from,
+      to: globalDateRange?.to,
     })
     if (res.success) {
       setLeads(res.records || [])
       setTotalPages(res.totalPages || 1)
     }
     setLoading(false)
-  }, [page, pageSize, debouncedSearch, statusFilter, assignedFilter, followUpFilter])
+  }, [page, pageSize, debouncedSearch, statusFilter, assignedFilter, followUpFilter, globalDateRange?.from, globalDateRange?.to])
 
   const fetchSummary = useCallback(async () => {
-    const res = await getLeadSummary()
+    const res = await getLeadSummary({
+      from: globalDateRange?.from,
+      to: globalDateRange?.to,
+      onlyMine: !isAdmin,
+    })
     if (res.success) {
       setSummary(res.data)
     }
@@ -118,7 +129,7 @@ export default function StaffLeadsTab() {
     if (staffRes.success) {
       setStaffList(staffRes.data)
     }
-  }, [])
+  }, [globalDateRange?.from, globalDateRange?.to, isAdmin])
 
   useEffect(() => {
     fetchSummary()
@@ -135,14 +146,14 @@ export default function StaffLeadsTab() {
       getLeadProducts(id)
     ])
     setLeadProducts(prodRes.success ? prodRes.data : [])
-    
+
     if (leadRes.success) {
       setSelectedLead(leadRes.data)
       setEditNotes(leadRes.data.notes || "")
       setEditStatus(leadRes.data.status || "New")
       setEditVehicle(leadRes.data.vehicle || "")
       setEditYear(leadRes.data.year || "")
-      
+
       if (leadRes.data.next_follow_up_at) {
         setEditFollowUp(leadRes.data.next_follow_up_at)
       } else {
@@ -252,7 +263,7 @@ export default function StaffLeadsTab() {
     }
     setSaving(false)
   }
-  
+
   const handleAssign = async (staffId: string) => {
     if (!selectedLead) return
     setSaving(true)
@@ -309,22 +320,25 @@ export default function StaffLeadsTab() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-        <Card>
-          <CardContent className="p-4 flex flex-col items-center justify-center">
-            <p className="text-xs font-medium text-muted-foreground uppercase">Total Leads</p>
-            <p className="text-2xl font-bold">{summary.total || 0}</p>
-          </CardContent>
-        </Card>
+        {isAdmin ? (
+          <Card>
+            <CardContent className="p-4 flex flex-col items-center justify-center">
+              <p className="text-xs font-medium text-muted-foreground uppercase">Total Leads</p>
+              <p className="text-2xl font-bold">{summary.total || 0}</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="p-4 flex flex-col items-center justify-center">
+              <p className="text-xs font-medium text-purple-600 uppercase">My Leads</p>
+              <p className="text-2xl font-bold">{summary.my_leads || 0}</p>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="p-4 flex flex-col items-center justify-center">
             <p className="text-xs font-medium text-blue-600 uppercase">New</p>
             <p className="text-2xl font-bold">{summary.new_leads || 0}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 flex flex-col items-center justify-center">
-            <p className="text-xs font-medium text-purple-600 uppercase">My Leads</p>
-            <p className="text-2xl font-bold">{summary.my_leads || 0}</p>
           </CardContent>
         </Card>
         <Card>
@@ -345,28 +359,35 @@ export default function StaffLeadsTab() {
             <p className="text-2xl font-bold">{summary.interested || 0}</p>
           </CardContent>
         </Card>
+        <Card>
+          <CardContent className="p-4 flex flex-col items-center justify-center">
+            <p className="text-xs font-medium text-teal-600 uppercase text-center">Converted to Job Card</p>
+            <p className="text-2xl font-bold">{summary.converted || 0}</p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search leads by name, phone, email, vehicle..." 
-            className="pl-8" 
+          <Input
+            placeholder="Search leads by name, phone, email, vehicle..."
+            className="pl-8"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <div className="w-full md:w-32">
-          <Select value={assignedFilter} onValueChange={setAssignedFilter}>
-            <SelectTrigger><SelectValue placeholder="Assignment" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Leads</SelectItem>
-              <SelectItem value="mine">My Leads</SelectItem>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        {isAdmin && (
+          <div className="w-full md:w-32">
+            <Select value={assignedFilter} onValueChange={setAssignedFilter}>
+              <SelectTrigger><SelectValue placeholder="Assignment" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Leads</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="w-full md:w-32">
           <Select value={followUpFilter} onValueChange={setFollowUpFilter}>
             <SelectTrigger><SelectValue placeholder="Follow Up" /></SelectTrigger>
@@ -386,7 +407,7 @@ export default function StaffLeadsTab() {
             </SelectContent>
           </Select>
         </div>
-        <Button 
+        <Button
           onClick={() => setIsCreateModalOpen(true)}
           className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 shrink-0 shadow-sm"
         >
@@ -427,9 +448,9 @@ export default function StaffLeadsTab() {
               </thead>
               <tbody className="divide-y">
                 {leads.map((lead) => (
-                  <tr 
-                    key={lead.id} 
-                    onClick={() => handleOpenLead(lead.id)} 
+                  <tr
+                    key={lead.id}
+                    onClick={() => handleOpenLead(lead.id)}
                     className="hover:bg-muted/50 cursor-pointer transition-colors"
                   >
                     <td className="px-4 py-3 font-medium">{lead.lead_number}</td>
@@ -466,9 +487,9 @@ export default function StaffLeadsTab() {
 
           <div className="grid grid-cols-1 gap-3 md:hidden">
             {leads.map((lead) => (
-              <Card 
-                key={lead.id} 
-                className="overflow-hidden cursor-pointer hover:shadow-md transition-all active:scale-[0.99]" 
+              <Card
+                key={lead.id}
+                className="overflow-hidden cursor-pointer hover:shadow-md transition-all active:scale-[0.99]"
                 onClick={() => handleOpenLead(lead.id)}
               >
                 <CardContent className="p-4">
@@ -546,17 +567,17 @@ export default function StaffLeadsTab() {
                   </>
                 ) : (
                   <>
-                    <Button 
-                      size="sm" 
-                      onClick={() => setIsJobCardModalOpen(true)} 
+                    <Button
+                      size="sm"
+                      onClick={() => setIsJobCardModalOpen(true)}
                       className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
                     >
                       <Wrench className="w-3.5 h-3.5" />
                       Convert to Job Card
                     </Button>
-                    <Button 
-                      size="sm" 
-                      onClick={() => setIsConvertModalOpen(true)} 
+                    <Button
+                      size="sm"
+                      onClick={() => setIsConvertModalOpen(true)}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
@@ -567,7 +588,7 @@ export default function StaffLeadsTab() {
               </div>
             )}
           </DialogHeader>
-          
+
           <div className="flex-1 overflow-y-auto px-6 py-4">
             {modalLoading ? (
               <div className="flex justify-center p-8"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
@@ -577,7 +598,7 @@ export default function StaffLeadsTab() {
                   <TabsTrigger value="details">Lead & Management</TabsTrigger>
                   <TabsTrigger value="history">Activity History</TabsTrigger>
                 </TabsList>
-                
+
                 <TabsContent value="details" className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1">
@@ -647,7 +668,7 @@ export default function StaffLeadsTab() {
 
                   <div className="border-t pt-4 space-y-4">
                     <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">Management</h4>
-                    
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <label className="text-sm font-medium">Update Status</label>
@@ -683,9 +704,9 @@ export default function StaffLeadsTab() {
                           <Car className="h-4 w-4 text-blue-600" />
                           <h5 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vehicle Details</h5>
                         </div>
-                        <Button 
-                          size="sm" 
-                          onClick={handleSaveVehicle} 
+                        <Button
+                          size="sm"
+                          onClick={handleSaveVehicle}
                           disabled={saving || (editVehicle === (selectedLead.vehicle || "") && editYear === (selectedLead.year || ""))}
                           className="bg-slate-800 hover:bg-slate-900 text-white text-xs h-7 min-w-[65px]"
                         >
@@ -696,20 +717,20 @@ export default function StaffLeadsTab() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="text-xs font-medium text-slate-700">Vehicle Model</label>
-                          <Input 
-                            placeholder="e.g. BMW S1000RR / Yamaha R15" 
-                            value={editVehicle} 
-                            onChange={(e) => setEditVehicle(e.target.value)} 
+                          <Input
+                            placeholder="e.g. BMW S1000RR / Yamaha R15"
+                            value={editVehicle}
+                            onChange={(e) => setEditVehicle(e.target.value)}
                             className="h-8 text-xs bg-white"
                           />
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-xs font-medium text-slate-700">Model Year</label>
-                          <Input 
-                            placeholder="e.g. 2024" 
-                            value={editYear} 
-                            onChange={(e) => setEditYear(e.target.value)} 
+                          <Input
+                            placeholder="e.g. 2024"
+                            value={editYear}
+                            onChange={(e) => setEditYear(e.target.value)}
                             className="h-8 text-xs bg-white"
                           />
                         </div>
@@ -718,8 +739,8 @@ export default function StaffLeadsTab() {
 
                     {/* Dedicated Multi-Follow-Up System */}
                     <div className="p-4 rounded-xl border bg-white space-y-4 shadow-2xs">
-                      <LeadFollowUpsSection 
-                        leadId={selectedLead.id} 
+                      <LeadFollowUpsSection
+                        leadId={selectedLead.id}
                         onFollowUpChanged={() => {
                           loadLeadData(selectedLead.id)
                           fetchLeads()
@@ -732,18 +753,18 @@ export default function StaffLeadsTab() {
                     <div className="space-y-2 mt-4">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">General Lead Notes</label>
-                        <Button 
-                          size="sm" 
+                        <Button
+                          size="sm"
                           variant="outline"
-                          onClick={handleSaveNotes} 
+                          onClick={handleSaveNotes}
                           disabled={saving || editNotes === (selectedLead.notes || "")}
                           className="h-7 text-xs"
                         >
                           Save Notes
                         </Button>
                       </div>
-                      <Textarea 
-                        placeholder="General background notes, customer profile, or special instructions..." 
+                      <Textarea
+                        placeholder="General background notes, customer profile, or special instructions..."
                         className="min-h-[80px] text-xs"
                         value={editNotes}
                         onChange={(e) => setEditNotes(e.target.value)}
@@ -751,7 +772,7 @@ export default function StaffLeadsTab() {
                     </div>
                   </div>
                 </TabsContent>
-                
+
                 <TabsContent value="history" className="space-y-4">
                   {activities.length === 0 ? (
                     <div className="text-center p-8 text-muted-foreground">No activity history.</div>
@@ -799,7 +820,7 @@ export default function StaffLeadsTab() {
               An existing customer will be reused if a matching customer is found based on phone number or email. This action will not create a sale.
             </DialogDescription>
           </DialogHeader>
-          
+
           {selectedLead && (
             <div className="p-4 bg-muted/50 rounded-lg space-y-2 mt-4 text-sm">
               <div className="flex justify-between border-b pb-2">
@@ -830,7 +851,7 @@ export default function StaffLeadsTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      
+
       {isJobCardModalOpen && (
         <JobCardModal
           isOpen={isJobCardModalOpen}

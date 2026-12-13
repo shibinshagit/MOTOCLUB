@@ -162,9 +162,7 @@ async function applyPaymentToSales(params: {
         `Payment amount (${params.paymentAmount.toFixed(2)}) exceeds balance for selected order(s) (${totalOutstanding.toFixed(2)})`,
       )
     }
-    throw new Error(
-      `Payment amount (${params.paymentAmount.toFixed(2)}) exceeds outstanding balance (${totalOutstanding.toFixed(2)})`,
-    )
+    // Excess above totalOutstanding is stored as Advance Balance in collectCustomerCredit
   }
 
   let remainingPayment = params.paymentAmount
@@ -264,7 +262,7 @@ async function applyPaymentToSales(params: {
 
   return {
     allocations,
-    remainingCredit: Number((totalOutstanding - params.paymentAmount).toFixed(2)),
+    remainingCredit: Number(Math.max(0, params.paymentAmount - totalOutstanding).toFixed(2)),
     totalCogs: Number(totalCogs.toFixed(2)),
     separatedShippingAmount,
   }
@@ -279,18 +277,36 @@ export async function collectCustomerCredit(
   notes?: string,
   paymentDate?: Date,
   targetSaleIds?: number[] | number,
+  advanceToApply = 0,
 ) {
-  if (!customerId || !paymentAmount || !userId || !deviceId) {
+  if (!customerId || !userId || !deviceId) {
     return { success: false, message: "Missing required parameters" }
   }
 
-  if (paymentAmount <= 0) {
-    return { success: false, message: "Payment amount must be greater than zero" }
+  const safePayment = Math.max(0, Number(paymentAmount) || 0)
+  const safeAdvance = Math.max(0, Number(advanceToApply) || 0)
+
+  if (safePayment <= 0 && safeAdvance <= 0) {
+    return { success: false, message: "Payment amount or Advance Balance to apply must be greater than zero" }
   }
 
   resetConnectionState()
 
   try {
+    await ensureCustomerAdvanceTable()
+
+    if (safeAdvance > 0) {
+      const advSummary = await getCustomerAdvanceSummary(customerId, deviceId)
+      if (!advSummary.success || !advSummary.data) {
+        return { success: false, message: "Failed to verify customer Advance Balance" }
+      }
+      if (safeAdvance > advSummary.data.advanceBalance + 0.001) {
+        return {
+          success: false,
+          message: `Requested Advance Balance (${safeAdvance.toFixed(2)}) exceeds available Advance Balance (${advSummary.data.advanceBalance.toFixed(2)})`,
+        }
+      }
+    }
     // await sql`BEGIN`
 
     const customerRows = await sql`
@@ -314,11 +330,13 @@ export async function collectCustomerCredit(
 
     const finalPaymentDate = ensureDateTime(paymentDate)
 
+    const totalToAllocate = safePayment + safeAdvance
+
     const { allocations, remainingCredit, totalCogs, separatedShippingAmount } = await applyPaymentToSales({
       customerId,
       deviceId,
       userId,
-      paymentAmount,
+      paymentAmount: totalToAllocate,
       paymentMethod,
       targetSaleIds: saleIds,
       paymentDate: finalPaymentDate,
@@ -327,7 +345,7 @@ export async function collectCustomerCredit(
     const userNotes = notes?.trim() || ""
 
     // Deduct any courier/shipping amount that was separated into a dedicated shipping entry
-    const netPaymentForProducts = Math.max(0, paymentAmount - (separatedShippingAmount || 0))
+    const netPaymentForProducts = Math.max(0, safePayment - (separatedShippingAmount || 0))
     let recordedTransactionId: number | undefined
 
     if (netPaymentForProducts > 0) {
@@ -351,6 +369,20 @@ export async function collectCustomerCredit(
       }
     }
 
+    if (safeAdvance > 0) {
+      await sql`
+        INSERT INTO customer_advance_ledger (customer_id, device_id, user_id, entry_type, amount, payment_method, notes)
+        VALUES (${customerId}, ${deviceId}, ${userId}, 'used', ${safeAdvance}, ${paymentMethod}, ${userNotes || "Applied Advance Balance to due"})
+      `
+    }
+
+    if (remainingCredit > 0) {
+      await sql`
+        INSERT INTO customer_advance_ledger (customer_id, device_id, user_id, entry_type, amount, payment_method, notes)
+        VALUES (${customerId}, ${deviceId}, ${userId}, 'advance', ${remainingCredit}, ${paymentMethod}, ${userNotes || "Overpayment stored as Advance Balance"})
+      `
+    }
+
     // await sql`COMMIT`
     revalidatePath("/dashboard")
 
@@ -358,7 +390,8 @@ export async function collectCustomerCredit(
       success: true,
       message: "Payment collected successfully",
       data: {
-        totalPaid: paymentAmount,
+        totalPaid: safePayment,
+        advanceApplied: safeAdvance,
         allocations,
         remainingCredit,
         transactionId: recordedTransactionId,
@@ -372,6 +405,155 @@ export async function collectCustomerCredit(
       success: false,
       message: error instanceof Error ? error.message : `Payment processing failed: ${getLastError()?.message || "Unknown error"}`,
     }
+  }
+}
+
+export async function ensureCustomerAdvanceTable() {
+  await sql`
+    CREATE TABLE IF NOT EXISTS customer_advance_ledger (
+      id SERIAL PRIMARY KEY,
+      customer_id INTEGER NOT NULL,
+      device_id INTEGER NOT NULL,
+      user_id INTEGER,
+      entry_type VARCHAR(20) NOT NULL,
+      amount NUMERIC(12, 2) NOT NULL,
+      payment_method VARCHAR(50),
+      sale_id INTEGER,
+      notes TEXT,
+      created_at TIMESTAMP DEFAULT NOW()
+    )
+  `
+}
+
+export async function getCustomerAdvanceSummary(customerId: number, deviceId?: number) {
+  resetConnectionState()
+  try {
+    await ensureCustomerAdvanceTable()
+    const rows = deviceId
+      ? await sql`
+          SELECT
+            COALESCE(SUM(CASE WHEN entry_type = 'advance' THEN amount ELSE 0 END), 0) AS original_advance,
+            COALESCE(SUM(CASE WHEN entry_type = 'used' THEN amount ELSE 0 END), 0) AS advance_used,
+            COALESCE(SUM(CASE WHEN entry_type = 'refund' THEN amount ELSE 0 END), 0) AS refunded_advance
+          FROM customer_advance_ledger
+          WHERE customer_id = ${customerId} AND device_id = ${deviceId}
+        `
+      : await sql`
+          SELECT
+            COALESCE(SUM(CASE WHEN entry_type = 'advance' THEN amount ELSE 0 END), 0) AS original_advance,
+            COALESCE(SUM(CASE WHEN entry_type = 'used' THEN amount ELSE 0 END), 0) AS advance_used,
+            COALESCE(SUM(CASE WHEN entry_type = 'refund' THEN amount ELSE 0 END), 0) AS refunded_advance
+          FROM customer_advance_ledger
+          WHERE customer_id = ${customerId}
+        `
+
+    const row = rows[0] || {}
+    const originalAdvance = Number(row.original_advance || 0)
+    const advanceUsed = Number(row.advance_used || 0)
+    const refundedAdvance = Number(row.refunded_advance || 0)
+    const advanceBalance = Math.max(originalAdvance - refundedAdvance - advanceUsed, 0)
+
+    return {
+      success: true as const,
+      data: {
+        originalAdvance,
+        advanceUsed,
+        refundedAdvance,
+        advanceBalance,
+      },
+    }
+  } catch (error) {
+    console.error("getCustomerAdvanceSummary error:", error)
+    return {
+      success: false as const,
+      message: "Failed to load customer Advance Balance",
+      data: { originalAdvance: 0, advanceUsed: 0, refundedAdvance: 0, advanceBalance: 0 },
+    }
+  }
+}
+
+export async function recordCustomerAdvanceUsage(
+  customerId: number,
+  deviceId: number,
+  userId: number,
+  amount: number,
+  saleId?: number,
+  notes?: string,
+) {
+  if (!customerId || !deviceId || amount <= 0) {
+    return { success: false as const, message: "Invalid Advance Balance usage parameters" }
+  }
+  resetConnectionState()
+  try {
+    await ensureCustomerAdvanceTable()
+    const summaryRes = await getCustomerAdvanceSummary(customerId, deviceId)
+    if (!summaryRes.success || !summaryRes.data) {
+      return { success: false as const, message: "Failed to verify Advance Balance" }
+    }
+    if (amount > summaryRes.data.advanceBalance + 0.001) {
+      return {
+        success: false as const,
+        message: `Requested Advance Balance (${amount.toFixed(2)}) exceeds available Advance Balance (${summaryRes.data.advanceBalance.toFixed(2)})`,
+      }
+    }
+
+    await sql`
+      INSERT INTO customer_advance_ledger (customer_id, device_id, user_id, entry_type, amount, sale_id, notes)
+      VALUES (${customerId}, ${deviceId}, ${userId}, 'used', ${amount}, ${saleId ?? null}, ${notes || "Applied Advance Balance to sale"})
+    `
+    return {
+      success: true as const,
+      remainingAdvanceBalance: Math.max(summaryRes.data.advanceBalance - amount, 0),
+    }
+  } catch (error) {
+    console.error("recordCustomerAdvanceUsage error:", error)
+    return { success: false as const, message: "Failed to apply Advance Balance" }
+  }
+}
+
+export async function refundCustomerAdvance(
+  customerId: number,
+  refundAmount: number,
+  userId: number,
+  deviceId: number,
+  paymentMethod = "Cash",
+  notes?: string,
+) {
+  if (!customerId || !userId || !deviceId || refundAmount <= 0) {
+    return { success: false as const, message: "Invalid refund parameters" }
+  }
+  resetConnectionState()
+  try {
+    await ensureCustomerAdvanceTable()
+    const summaryRes = await getCustomerAdvanceSummary(customerId, deviceId)
+    if (!summaryRes.success || !summaryRes.data) {
+      return { success: false as const, message: "Failed to verify Advance Balance" }
+    }
+    const { advanceBalance } = summaryRes.data
+    if (refundAmount > advanceBalance + 0.001) {
+      return {
+        success: false as const,
+        message: `Refund amount (${refundAmount.toFixed(2)}) cannot exceed available Advance Balance (${advanceBalance.toFixed(2)})`,
+      }
+    }
+
+    await sql`
+      INSERT INTO customer_advance_ledger (customer_id, device_id, user_id, entry_type, amount, payment_method, notes)
+      VALUES (${customerId}, ${deviceId}, ${userId}, 'refund', ${refundAmount}, ${paymentMethod}, ${notes?.trim() || "Refunded Advance Balance to customer"})
+    `
+
+    revalidatePath("/dashboard")
+    return {
+      success: true as const,
+      message: "Advance Balance refunded successfully",
+      data: {
+        refundedAmount: refundAmount,
+        remainingAdvanceBalance: Math.max(advanceBalance - refundAmount, 0),
+      },
+    }
+  } catch (error) {
+    console.error("refundCustomerAdvance error:", error)
+    return { success: false as const, message: "Failed to refund Advance Balance" }
   }
 }
 

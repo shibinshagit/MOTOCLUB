@@ -1,11 +1,13 @@
 "use client"
 
+import { useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { Power } from "lucide-react"
+import { Power, Home, LayoutDashboard, Users, Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BrandLogo } from "@/components/brand-logo"
 import GlobalDateFilter from "@/components/dashboard/global-date-filter"
+import HomeView from "@/components/dashboard/home-view"
 import AdminDashboardView from "@/components/admin/dashboard/admin-dashboard-view"
 import { logout } from "@/app/actions/auth-actions"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
@@ -16,13 +18,19 @@ interface RoleFinancialDashboardShellProps {
   deviceId: number
   staffName: string
   roleLabel: string
+  enableSidebar?: boolean
 }
+
+type AnalyticsTab = "home" | "financial" | "staff"
 
 export default function RoleFinancialDashboardShell({
   deviceId,
   roleLabel,
+  enableSidebar = false,
 }: RoleFinancialDashboardShellProps) {
   const isViewer = roleLabel.toLowerCase() === "viewer"
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>("home")
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const router = useRouter()
   const dispatch = useAppDispatch()
   const device = useAppSelector(selectDevice)
@@ -47,6 +55,17 @@ export default function RoleFinancialDashboardShell({
     <div className="min-h-screen bg-background flex flex-col">
       <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-card px-2 sm:px-4">
         <div className="flex items-center shrink-0 min-w-0 mr-1 sm:mr-3">
+          {enableSidebar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="mr-1.5 md:hidden"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle menu"
+            >
+              {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </Button>
+          )}
           <div className="relative mr-1.5 sm:mr-3 h-8 w-8 sm:h-10 sm:w-10 flex-shrink-0">
             {deviceLogo ? (
               <Image
@@ -68,8 +87,13 @@ export default function RoleFinancialDashboardShell({
           </div>
         </div>
 
+        {!isViewer && (
+          <div className="flex items-center justify-center shrink-0 mx-1 sm:mx-2">
+            <GlobalDateFilter />
+          </div>
+        )}
+
         <div className="flex items-center gap-2 sm:gap-3">
-          {!isViewer && <GlobalDateFilter />}
           <Button
             variant="outline"
             size="sm"
@@ -82,15 +106,113 @@ export default function RoleFinancialDashboardShell({
         </div>
       </header>
 
-      <main className="flex-1 container mx-auto px-4 py-6">
-        <AdminDashboardView
-          deviceId={deviceId}
-          title="Financial Dashboard"
-          hideLockAndAdminBadge
-          isViewer={isViewer}
-          roleLabel={roleLabel}
-        />
-      </main>
+      {enableSidebar ? (
+        <div className="flex flex-1 min-h-0">
+          {/* Desktop Sidebar */}
+          <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card">
+            <nav className="flex-1 space-y-1 p-3">
+              <Button
+                variant={activeTab === "home" ? "secondary" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => setActiveTab("home")}
+              >
+                <Home className="mr-3 h-5 w-5" />
+                Home
+              </Button>
+              <Button
+                variant={activeTab === "financial" ? "secondary" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => setActiveTab("financial")}
+              >
+                <LayoutDashboard className="mr-3 h-5 w-5" />
+                Financial Dashboard
+              </Button>
+              <Button
+                variant={activeTab === "staff" ? "secondary" : "ghost"}
+                className="w-full justify-start"
+                onClick={() => setActiveTab("staff")}
+              >
+                <Users className="mr-3 h-5 w-5" />
+                Staff Performance
+              </Button>
+            </nav>
+          </aside>
+
+          {/* Mobile Sidebar Drawer */}
+          {isMobileMenuOpen && (
+            <div className="fixed inset-0 z-40 flex md:hidden">
+              <div
+                className="fixed inset-0 bg-black/40"
+                onClick={() => setIsMobileMenuOpen(false)}
+              />
+              <aside className="relative z-50 flex w-64 flex-col border-r border-border bg-card pt-4">
+                <nav className="flex-1 space-y-1 p-3">
+                  <Button
+                    variant={activeTab === "home" ? "secondary" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => { setActiveTab("home"); setIsMobileMenuOpen(false) }}
+                  >
+                    <Home className="mr-3 h-5 w-5" />
+                    Home
+                  </Button>
+                  <Button
+                    variant={activeTab === "financial" ? "secondary" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => { setActiveTab("financial"); setIsMobileMenuOpen(false) }}
+                  >
+                    <LayoutDashboard className="mr-3 h-5 w-5" />
+                    Financial Dashboard
+                  </Button>
+                  <Button
+                    variant={activeTab === "staff" ? "secondary" : "ghost"}
+                    className="w-full justify-start"
+                    onClick={() => { setActiveTab("staff"); setIsMobileMenuOpen(false) }}
+                  >
+                    <Users className="mr-3 h-5 w-5" />
+                    Staff Performance
+                  </Button>
+                </nav>
+              </aside>
+            </div>
+          )}
+
+          <main className="flex-1 overflow-y-auto px-4 py-6">
+            {activeTab === "home" && (
+              <HomeView userId={deviceId} currency={device?.currency || "AED"} />
+            )}
+            {activeTab === "financial" && (
+              <AdminDashboardView
+                deviceId={deviceId}
+                title="Financial Dashboard"
+                hideLockAndAdminBadge
+                isViewer={isViewer}
+                roleLabel={roleLabel}
+                section="financial"
+              />
+            )}
+            {activeTab === "staff" && (
+              <AdminDashboardView
+                deviceId={deviceId}
+                title="Staff Performance"
+                hideLockAndAdminBadge
+                isViewer={isViewer}
+                roleLabel={roleLabel}
+                section="staff"
+              />
+            )}
+          </main>
+        </div>
+      ) : (
+        <main className="flex-1 container mx-auto px-4 py-6">
+          <AdminDashboardView
+            deviceId={deviceId}
+            title="Financial Dashboard"
+            hideLockAndAdminBadge
+            isViewer={isViewer}
+            roleLabel={roleLabel}
+          />
+        </main>
+      )}
     </div>
   )
 }

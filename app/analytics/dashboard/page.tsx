@@ -14,6 +14,7 @@ export default async function AnalyticsDashboardPage() {
       deviceId={session.deviceId}
       staffName={session.staffName || "Analytics"}
       roleLabel="Analytics"
+      enableSidebar
     />
   )
 }

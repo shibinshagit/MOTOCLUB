@@ -871,6 +871,14 @@ return (
                     <span className="font-medium text-emerald-800">Still to collect</span>
                     <span className="font-bold text-emerald-700">{formatCurrency(customer.still_to_collect)}</span>
                   </div>
+                  {Number((customer as any).advance_balance || 0) > 0 && (
+                    <div className="flex justify-between text-xs pt-1 border-t border-emerald-100">
+                      <span className="font-medium text-blue-700">Advance Balance</span>
+                      <span className="font-bold text-blue-700">
+                        {formatCurrency(Number((customer as any).advance_balance || 0))}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

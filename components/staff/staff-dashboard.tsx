@@ -23,7 +23,8 @@ import {
   Loader2,
   Flame,
   Truck,
-  Store
+  Store,
+  Home,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -45,11 +46,12 @@ import { StaffSalesChart } from "./staff-sales-chart"
 import StaffProfileTab from "./staff-profile-tab"
 import StaffLeadsTab from "./leads/staff-leads-tab"
 import TrendingInlineView from "@/components/products/trending-inline-view"
+import HomeView from "@/components/dashboard/home-view"
 import SupplierTab from "@/components/dashboard/supplier-tab"
 import PlatformTab from "@/components/dashboard/platform-tab"
 import GlobalDateFilter from "@/components/dashboard/global-date-filter"
 
-type Tab = "home" | "profile" | "customers" | "inventory" | "leads" | "trending" | "supplier" | "platform"
+type Tab = "store-home" | "home" | "profile" | "customers" | "inventory" | "leads" | "trending" | "supplier" | "platform"
 
 interface StaffDashboardProps {
   initialTab?: Tab
@@ -73,8 +75,8 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
       }
       return initialTab
     }
-    if (activeStaff?.role === "media_manager") return "inventory"
-    return "home"
+    if (activeStaff?.role === "media_manager") return "store-home"
+    return "store-home"
   })
 
   useEffect(() => {
@@ -260,6 +262,15 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
       return (
         <nav className="flex-1 space-y-1 p-2">
           <Button
+            variant={activeTab === "store-home" ? "secondary" : "ghost"}
+            className="w-full justify-start"
+            onClick={() => { setActiveTab("store-home"); setIsMobileMenuOpen(false) }}
+          >
+            <Home className="mr-3 h-5 w-5" />
+            Home
+          </Button>
+
+          <Button
             variant={activeTab === "inventory" ? "secondary" : "ghost"}
             className="w-full justify-start"
             onClick={() => { setActiveTab("inventory"); setIsMobileMenuOpen(false) }}
@@ -304,12 +315,21 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
     return (
       <nav className="flex-1 space-y-1 p-2">
         <Button
+          variant={activeTab === "store-home" ? "secondary" : "ghost"}
+          className="w-full justify-start"
+          onClick={() => { setActiveTab("store-home"); setIsMobileMenuOpen(false) }}
+        >
+          <Home className="mr-3 h-5 w-5" />
+          Home
+        </Button>
+
+        <Button
           variant={activeTab === "home" ? "secondary" : "ghost"}
           className="w-full justify-start"
           onClick={() => { setActiveTab("home"); setIsMobileMenuOpen(false) }}
         >
           <LayoutDashboard className="mr-3 h-5 w-5" />
-          Dashboard Home
+          Dashboard
         </Button>
 
         <Button
@@ -323,15 +343,13 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
         <Button
           variant={activeTab === "leads" ? "secondary" : "ghost"}
-          className="w-full justify-between"
+          className="w-full justify-start"
           onClick={() => { setActiveTab("leads"); setIsMobileMenuOpen(false) }}
         >
-          <div className="flex items-center">
-            <Briefcase className="mr-3 h-5 w-5" />
-            CRM Leads
-          </div>
+          <Briefcase className="mr-3 h-5 w-5" />
+          CRM Leads
           {isNormalStaff && unreadLeadCount > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-1 ring-white">
+            <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-sm ring-1 ring-white">
               {unreadLeadCount > 99 ? "99+" : unreadLeadCount}
             </span>
           )}
@@ -410,7 +428,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
   if (!mounted) {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-gray-50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50">
         <div className="text-center">
           <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-gray-400" />
           <p className="text-gray-500">Loading dashboard...</p>
@@ -538,6 +556,10 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
       <div className="flex flex-col flex-1 w-full md:pl-64 pt-16 md:pt-0">
         <main className="flex-1 overflow-y-auto bg-gray-50 p-3 sm:p-6">
           <div className="max-w-7xl mx-auto">
+            {activeTab === "store-home" && (
+              <HomeView userId={device?.id ?? undefined} currency={device?.currency || "AED"} />
+            )}
+
             {activeTab === "home" && (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

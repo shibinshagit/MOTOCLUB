@@ -37,6 +37,8 @@ export async function getLeads(params: {
   status?: string;
   assigned_filter?: string; // 'all', 'mine', 'unassigned'
   follow_up_filter?: string; // 'all', 'today', 'upcoming', 'overdue'
+  from?: string;
+  to?: string;
 }) {
   const session = await getStaffSession()
   if (!session) return { success: false, message: "Unauthorized", records: [], total: 0 }
@@ -72,6 +74,8 @@ export async function getLeads(params: {
       AND (${params.follow_up_filter === 'today' ? 1 : null}::int IS NULL OR l.next_follow_up_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
       AND (${params.follow_up_filter === 'upcoming' ? 1 : null}::int IS NULL OR l.next_follow_up_at > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata'))
       AND (${params.follow_up_filter === 'overdue' ? 1 : null}::int IS NULL OR (l.next_follow_up_at < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AND l.status NOT IN ('Converted', 'Lost', 'Invalid')))
+      AND (${params.from || null}::text IS NULL OR (l.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${params.from || null}::date)
+      AND (${params.to || null}::text IS NULL OR (l.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${params.to || null}::date)
   `
   const total = Number(countResult[0].count)
 
@@ -103,6 +107,8 @@ export async function getLeads(params: {
       AND (${params.follow_up_filter === 'today' ? 1 : null}::int IS NULL OR l.next_follow_up_at::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
       AND (${params.follow_up_filter === 'upcoming' ? 1 : null}::int IS NULL OR l.next_follow_up_at > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata'))
       AND (${params.follow_up_filter === 'overdue' ? 1 : null}::int IS NULL OR (l.next_follow_up_at < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AND l.status NOT IN ('Converted', 'Lost', 'Invalid')))
+      AND (${params.from || null}::text IS NULL OR (l.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${params.from || null}::date)
+      AND (${params.to || null}::text IS NULL OR (l.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${params.to || null}::date)
     ORDER BY COALESCE(l.next_follow_up_at, l.created_at) DESC
     LIMIT ${pageSize} OFFSET ${offset}
   `
@@ -217,7 +223,7 @@ export async function getLeadProducts(leadId: number) {
   }
 }
 
-export async function getLeadSummary() {
+export async function getLeadSummary(params?: { from?: string; to?: string; onlyMine?: boolean }) {
   const session = await getStaffSession()
   if (!session) return { success: false, data: {} }
 
@@ -228,10 +234,14 @@ export async function getLeadSummary() {
       SUM(CASE WHEN assigned_to = ${session.staffId} THEN 1 ELSE 0 END) as my_leads,
       SUM(CASE WHEN status = 'Follow Up' THEN 1 ELSE 0 END) as follow_up,
       SUM(CASE WHEN status = 'Interested' THEN 1 ELSE 0 END) as interested,
+      SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) as converted,
       SUM(CASE WHEN next_follow_up_at < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata') AND status NOT IN ('Converted', 'Lost', 'Invalid') THEN 1 ELSE 0 END) as overdue
     FROM crm_leads
     WHERE company_id = ${session.companyId}
       AND (device_id IS NULL OR device_id = ${session.deviceId})
+      AND (${params?.onlyMine ? session.staffId : null}::int IS NULL OR assigned_to = ${session.staffId})
+      AND (${params?.from || null}::text IS NULL OR (created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${params?.from || null}::date)
+      AND (${params?.to || null}::text IS NULL OR (created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${params?.to || null}::date)
   `
   return { success: true, data: summary[0] }
 }
