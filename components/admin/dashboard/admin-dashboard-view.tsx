@@ -43,6 +43,7 @@ interface AdminDashboardViewProps {
   hideLockAndAdminBadge?: boolean
   isViewer?: boolean
   roleLabel?: string
+  section?: "all" | "financial" | "staff"
 }
 
 export default function AdminDashboardView({
@@ -52,6 +53,7 @@ export default function AdminDashboardView({
   hideLockAndAdminBadge = false,
   isViewer = false,
   roleLabel,
+  section = "all",
 }: AdminDashboardViewProps) {
   const { toast } = useToast()
   const globalDateRange = useAppSelector(selectDateRange)
@@ -223,7 +225,7 @@ export default function AdminDashboardView({
         <div className="text-center space-y-3">
           <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto" />
           <p className="text-xs text-gray-500 font-medium">
-            {`Verifying ${roleLabel ? roleLabel.toLowerCase() : "admin"} credentials...`}
+            Loading...
           </p>
         </div>
       </div>
@@ -257,17 +259,19 @@ export default function AdminDashboardView({
         <div className="flex items-center gap-2">
           {isUnlocked ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={loadDashboardData}
-                disabled={isLoading}
-                className="h-9 text-xs gap-1.5 border-gray-200 text-gray-700 hover:bg-gray-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-                <span>Refresh</span>
-              </Button>
+              {section !== "staff" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={loadDashboardData}
+                  disabled={isLoading}
+                  className="h-9 text-xs gap-1.5 border-gray-200 text-gray-700 hover:bg-gray-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
+                </Button>
+              )}
 
               {!hideLockAndAdminBadge && (
                 <Button
@@ -359,13 +363,15 @@ export default function AdminDashboardView({
         /* UNLOCKED STATE: Full Interactive Dashboard */
         <div className="space-y-5 animate-in fade-in-50 duration-300">
           {/* Filters Bar */}
-          <AdminDashboardFilters
-            filters={filters}
-            options={filterOptions}
-            onChange={handleFilterChange}
-            onReset={handleResetFilters}
-            isLoading={isLoading}
-          />
+          {section !== "staff" && (
+            <AdminDashboardFilters
+              filters={filters}
+              options={filterOptions}
+              onChange={handleFilterChange}
+              onReset={handleResetFilters}
+              isLoading={isLoading}
+            />
+          )}
 
           {/* Zero matching sales alert if filters are active */}
           {dashboardData &&
@@ -394,37 +400,38 @@ export default function AdminDashboardView({
 
           {isLoading && !dashboardData ? (
             <div className="flex h-64 items-center justify-center">
-              <div className="text-center space-y-2">
-                <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto" />
-                <p className="text-xs text-gray-500 font-medium">Aggregating financial data...</p>
-              </div>
+              <Loader2 className="h-8 w-8 animate-spin text-violet-600" />
             </div>
           ) : dashboardData ? (
             <>
-              {/* Summary Cards */}
-              <AdminDashboardSummaryCards
-                cards={dashboardData.cards}
-                currency={dashboardData.currency}
-                activeMetric={activeMetric}
-                onSelectMetric={setActiveMetric}
-                onOpenBreakdown={() => setIsBreakdownModalOpen(true)}
-                onOpenProfitBreakdown={() => setIsProfitModalOpen(true)}
-                onOpenExpenseBreakdown={() => setIsExpenseModalOpen(true)}
-                onOpenFilteredOrders={() => setIsFilteredOrdersModalOpen(true)}
-                isViewer={isViewer}
-              />
+              {section !== "staff" && (
+                <>
+                  {/* Summary Cards */}
+                  <AdminDashboardSummaryCards
+                    cards={dashboardData.cards}
+                    currency={dashboardData.currency}
+                    activeMetric={activeMetric}
+                    onSelectMetric={setActiveMetric}
+                    onOpenBreakdown={() => setIsBreakdownModalOpen(true)}
+                    onOpenProfitBreakdown={() => setIsProfitModalOpen(true)}
+                    onOpenExpenseBreakdown={() => setIsExpenseModalOpen(true)}
+                    onOpenFilteredOrders={() => setIsFilteredOrdersModalOpen(true)}
+                    isViewer={isViewer}
+                  />
 
-              {/* Main Dual-Series Comparison Graph */}
-              <AdminDashboardChart
-                data={dashboardData.chartData[activeMetric] || []}
-                metric={activeMetric}
-                currency={dashboardData.currency}
-                periodLabel={dashboardData.periodLabel}
-                comparisonLabel={dashboardData.comparisonLabel}
-              />
+                  {/* Main Dual-Series Comparison Graph */}
+                  <AdminDashboardChart
+                    data={dashboardData.chartData[activeMetric] || []}
+                    metric={activeMetric}
+                    currency={dashboardData.currency}
+                    periodLabel={dashboardData.periodLabel}
+                    comparisonLabel={dashboardData.comparisonLabel}
+                  />
+                </>
+              )}
 
               {/* Staff Activity Section */}
-              {!isViewer && (
+              {!isViewer && section !== "financial" && (
                 <AdminDashboardStaffSection
                   data={dashboardData.staffSummary}
                   deviceId={deviceId}
