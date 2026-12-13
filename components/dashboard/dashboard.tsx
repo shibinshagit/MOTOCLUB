@@ -153,7 +153,7 @@ export function Dashboard({
     if (param === "sales" || param === "sales-orders") return "sale"
     if (
       param &&
-      ["home", "sale", "sales", "purchase", "product", "trending", "customer", "transfer", "accounting", "supplier", "platform", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
+      ["home", "sale", "sales", "purchase", "product", "trending", "customer", "crm-leads", "transfer", "accounting", "supplier", "platform", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
         param,
       )
     ) {
