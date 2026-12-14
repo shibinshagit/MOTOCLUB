@@ -474,8 +474,6 @@ export default function AttendanceTab() {
                     )}
                     <th className="px-4 py-3 font-medium">Staff Name</th>
                     <th className="px-4 py-3 font-medium">Role</th>
-                    <th className="px-4 py-3 font-medium">Phone</th>
-                    <th className="px-4 py-3 font-medium">Branch</th>
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Check In</th>
                     <th className="px-4 py-3 font-medium">Check Out</th>
@@ -501,8 +499,6 @@ export default function AttendanceTab() {
                           {getRoleBadge(record.staff_role).label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-600">{record.staff_phone}</td>
-                      <td className="px-4 py-3 text-gray-600">{(record as any).branch_name}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium print:border print:bg-transparent ${
                           record.status === 'Present' || (record.check_in && !record.status) ? 'bg-emerald-100 text-emerald-800 print:text-emerald-800' :
