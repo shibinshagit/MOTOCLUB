@@ -19,6 +19,7 @@ interface LinkedPartyBannerProps {
   entityId: number
   userId: number
   deviceId: number
+  variant?: "banner" | "button"
   onSettled?: () => void
 }
 
@@ -27,6 +28,7 @@ export function LinkedPartyBanner({
   entityId,
   userId,
   deviceId,
+  variant = "banner",
   onSettled,
 }: LinkedPartyBannerProps) {
   const { toast } = useToast()
@@ -53,6 +55,7 @@ export function LinkedPartyBanner({
   }, [loadBalance])
 
   if (!balance || !balance.linked) return null
+  if (variant === "button" && balance.maxCrossSettle <= 0.01) return null
 
   const openModal = () => {
     setAmount(balance.maxCrossSettle.toFixed(2))
@@ -103,28 +106,42 @@ export function LinkedPartyBanner({
 
   return (
     <>
-      <div className="rounded-lg border border-blue-300 bg-blue-50 p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900">
-              <ArrowLeftRight className="h-3.5 w-3.5 text-blue-700" />
-              <span>{linkedLabel}</span>
+      {variant === "button" ? (
+        <Button
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            openModal()
+          }}
+          className="h-7 px-2.5 text-xs bg-blue-600 hover:bg-blue-700 text-white font-medium"
+        >
+          <ArrowLeftRight className="mr-1 h-3.5 w-3.5" />
+          Cross Settle
+        </Button>
+      ) : (
+        <div className="rounded-lg border border-blue-300 bg-blue-50 p-3.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900">
+                <ArrowLeftRight className="h-3.5 w-3.5 text-blue-700" />
+                <span>{linkedLabel}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                <span>Sale: <strong className="text-slate-900">₹{balance.receivable.toFixed(2)}</strong></span>
+                <span>Purchase: <strong className="text-slate-900">₹{balance.payable.toFixed(2)}</strong></span>
+                <span className="font-semibold text-blue-800">{netLabel}</span>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-              <span>They owe you: <strong className="text-slate-900">₹{balance.receivable.toFixed(2)}</strong></span>
-              <span>You owe them: <strong className="text-slate-900">₹{balance.payable.toFixed(2)}</strong></span>
-              <span className="font-semibold text-blue-800">{netLabel}</span>
-            </div>
-          </div>
 
-          {balance.maxCrossSettle > 0.01 && (
-            <Button size="sm" onClick={openModal} className="bg-blue-600 hover:bg-blue-700 text-white font-medium h-8 shadow-sm">
-              <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" />
-              Cross Settle (₹{balance.maxCrossSettle.toFixed(2)})
-            </Button>
-          )}
+            {balance.maxCrossSettle > 0.01 && (
+              <Button size="sm" onClick={openModal} className="bg-blue-600 hover:bg-blue-700 text-white font-medium h-8 shadow-sm">
+                <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" />
+                Cross Settle (₹{balance.maxCrossSettle.toFixed(2)})
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-md">
