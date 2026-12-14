@@ -3690,6 +3690,25 @@ export async function updateSale(saleData: any) {
 
       const stockDeviceId = Number(original.device_id || saleData.deviceId || 0)
 
+      const stockHistoryDeltas = new Map<
+        string,
+        { productId: number; variantId: number | null; batchId: number | null; delta: number }
+      >()
+      const addStockHistoryDelta = (
+        productId: number,
+        variantId: number | null,
+        batchId: number | null,
+        delta: number
+      ) => {
+        const key = `${productId}:${variantId ?? ""}:${batchId ?? ""}`
+        const existing = stockHistoryDeltas.get(key)
+        if (existing) {
+          existing.delta += delta
+        } else {
+          stockHistoryDeltas.set(key, { productId, variantId, batchId, delta })
+        }
+      }
+
       // RESTORE STOCK: If the sale WAS deducted, we restore all allocated stock back to inventory
       if (wasDeducted) {
         console.log("Restoring stock from previous allocations...")
@@ -3704,17 +3723,11 @@ export async function updateSale(saleData: any) {
             tx
           )
           if (stockResult.success) {
-            await createStockHistoryEntry(
+            addStockHistoryDelta(
               alloc.product_id,
-              alloc.product_variant_id,
-              alloc.batch_id,
-              "sale_edited_restored",
-              alloc.quantity,
-              saleData.id,
-              "sale",
-              stockDeviceId,
-              `Sale #${saleData.id} edited - stock temporarily restored`,
-              tx
+              alloc.product_variant_id ?? null,
+              alloc.batch_id ?? null,
+              Number(alloc.quantity)
             )
           }
         }
@@ -3875,17 +3888,11 @@ export async function updateSale(saleData: any) {
               )
               
               if (stockResult.success) {
-                await createStockHistoryEntry(
+                addStockHistoryDelta(
                   item.productId,
-                  resolvedVariantId,
-                  alloc.batchId,
-                  "sale_edited_deducted",
-                  -alloc.quantity,
-                  saleData.id,
-                  "sale",
-                  stockDeviceId,
-                  `Sale #${saleData.id} edited - stock deducted for allocation`,
-                  tx
+                  resolvedVariantId ?? null,
+                  alloc.batchId ?? null,
+                  -Number(alloc.quantity)
                 )
               }
             }
@@ -3898,6 +3905,28 @@ export async function updateSale(saleData: any) {
         if (!processedItemIds.has(item.id)) {
           await tx`DELETE FROM sale_items WHERE id = ${item.id}`
         }
+      }
+
+      // Record net stock history only for items whose quantity actually changed
+      for (const entry of stockHistoryDeltas.values()) {
+        if (entry.delta === 0) continue
+        const type = entry.delta > 0 ? "sale_edited_restored" : "sale_edited_deducted"
+        const note =
+          entry.delta > 0
+            ? `Sale #${saleData.id} edited - stock restored (+${entry.delta})`
+            : `Sale #${saleData.id} edited - stock deducted (${entry.delta})`
+        await createStockHistoryEntry(
+          entry.productId,
+          entry.variantId,
+          entry.batchId,
+          type,
+          entry.delta,
+          saleData.id,
+          "sale",
+          stockDeviceId,
+          note,
+          tx
+        )
       }
 
       // Apply the stock change for allocation-less lines: deducted -> deducted moves only the quantity
