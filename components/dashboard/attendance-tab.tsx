@@ -77,6 +77,12 @@ export default function AttendanceTab() {
         className: "bg-teal-50 text-teal-700 border-teal-200",
       }
     }
+    if (r === "analytics") {
+      return {
+        label: "Analytics",
+        className: "bg-indigo-50 text-indigo-700 border-indigo-200",
+      }
+    }
     if (r === "admin") {
       return {
         label: "Admin",
@@ -441,6 +447,7 @@ export default function AttendanceTab() {
                   <SelectItem value="purchase_manager">Purchase Manager</SelectItem>
                   <SelectItem value="logistics">Logistics</SelectItem>
                   <SelectItem value="media_manager">Media Manager</SelectItem>
+                  <SelectItem value="analytics">Analytics</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
