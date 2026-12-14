@@ -434,8 +434,8 @@ export default function ViewPurchaseModal({
           onPointerDownOutside={guardPurchaseDialogDismiss}
           onInteractOutside={guardPurchaseDialogDismiss}
           onEscapeKeyDown={guardPurchaseDialogDismiss}
-          overlayClassName="duration-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
-          className="w-[95vw] max-w-[95vw] sm:max-w-5xl gap-0 overflow-hidden border-slate-200 p-0 duration-0 data-[state=open]:animate-none data-[state=closed]:animate-none [&>button]:top-3 [&>button]:right-3"
+          overlayClassName="z-[99] duration-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
+          className="z-[100] w-[95vw] max-w-[95vw] sm:max-w-5xl gap-0 overflow-hidden border-slate-200 p-0 duration-0 data-[state=open]:animate-none data-[state=closed]:animate-none [&>button]:top-3 [&>button]:right-3"
         >
           <DialogHeader className="space-y-0 border-b border-slate-200 bg-[#F1F4F9] px-4 py-3 text-left">
             <DialogTitle className="sr-only">

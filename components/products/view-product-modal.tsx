@@ -23,6 +23,8 @@ import { notifyError, notifySuccess } from "@/lib/notifications"
 import { cn } from "@/lib/utils"
 import { parseProductLinks, getEcommerceProductUrl } from "@/lib/product-links"
 import { TagPreviewModal } from "@/components/products/tag-preview-modal"
+import ViewSaleModal from "@/components/sales/view-sale-modal"
+import ViewPurchaseModal from "@/components/purchases/view-purchase-modal"
 
 interface ProductDetailBaseProps {
   onClose: () => void
@@ -139,6 +141,8 @@ export function ProductDetailPanel({
   const hideCogs = isValueHidden("cogs")
   const hideStockCount = isValueHidden("stock_count")
   const [stockHistory, setStockHistory] = useState<any[]>([])
+  const [selectedSaleId, setSelectedSaleId] = useState<number | null>(null)
+  const [selectedPurchaseId, setSelectedPurchaseId] = useState<number | null>(null)
   const [deviceStocks, setDeviceStocks] = useState<any[]>([])
   const [historyFilter, setHistoryFilter] = useState<"current" | "other" | "all">("current")
   const [isLoading, setIsLoading] = useState(false)
@@ -1074,7 +1078,34 @@ export function ProductDetailPanel({
                               className="min-w-[240px] max-w-xl px-4 py-2.5 text-slate-700 whitespace-pre-wrap break-words leading-relaxed align-top"
                               title={item.notes || undefined}
                             >
-                              {privacyMode ? "***" : item.notes || "—"}
+                              {privacyMode
+                                ? "***"
+                                : item.notes
+                                  ? item.notes
+                                      .split(/((?:Sale|Job Card|Purchase)\s*#\d+)/gi)
+                                      .map((part: string, partIdx: number) => {
+                                        const match = part.match(/^(Sale|Job Card|Purchase)\s*#(\d+)$/i)
+                                        if (!match) return part
+                                        const kind = match[1].toLowerCase()
+                                        const refId = Number(match[2])
+                                        return (
+                                          <button
+                                            key={partIdx}
+                                            type="button"
+                                            onClick={() => {
+                                              if (kind === "purchase") {
+                                                setSelectedPurchaseId(refId)
+                                              } else {
+                                                setSelectedSaleId(refId)
+                                              }
+                                            }}
+                                            className="font-medium text-violet-600 underline decoration-violet-300 underline-offset-2 hover:text-violet-800"
+                                          >
+                                            {part}
+                                          </button>
+                                        )
+                                      })
+                                  : "—"}
                             </td>
                           </tr>
                         )
@@ -1093,6 +1124,18 @@ export function ProductDetailPanel({
               )}
             </PanelSection>
           ) : null}
+      <ViewSaleModal
+        isOpen={selectedSaleId !== null}
+        onClose={() => setSelectedSaleId(null)}
+        saleId={selectedSaleId}
+        currency={currency}
+      />
+      <ViewPurchaseModal
+        isOpen={selectedPurchaseId !== null}
+        onClose={() => setSelectedPurchaseId(null)}
+        purchaseId={selectedPurchaseId}
+        currency={currency}
+      />
     </>
   )
 
