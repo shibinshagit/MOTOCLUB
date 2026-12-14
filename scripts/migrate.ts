@@ -1848,6 +1848,8 @@ async function migrate() {
     await createInventoryLedgerTrigger()
     await sql`ALTER TABLE purchases ADD COLUMN IF NOT EXISTS staff_id INTEGER;`
     await sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS logistics_staff_id INTEGER;`
+    await sql`ALTER TABLE customers ADD COLUMN IF NOT EXISTS linked_supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL;`
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_linked_supplier_id ON customers(linked_supplier_id) WHERE linked_supplier_id IS NOT NULL;`
     await seedAdmin()
   } catch {
     console.error("\n✗ Migration failed. See errors above.")

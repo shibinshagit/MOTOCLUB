@@ -1,6 +1,7 @@
 "use client"
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { LinkedPartyBanner } from "@/components/shared/linked-party-banner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -296,6 +297,16 @@ export default function ViewCustomerModal({ isOpen, onClose, customer, companyId
           </div>
 
           <Separator className="bg-gray-200" />
+
+          {customer?.id && (
+            <LinkedPartyBanner
+              mode="customer"
+              entityId={customer.id}
+              userId={companyId || 1}
+              deviceId={companyId || 1}
+              onSettled={fetchCustomerSales}
+            />
+          )}
 
           {/* Addresses Section */}
           <Card className="bg-white shadow-sm border-gray-200">
