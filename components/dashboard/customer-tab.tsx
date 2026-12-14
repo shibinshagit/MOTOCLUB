@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { LinkedPartyBanner } from "@/components/shared/linked-party-banner"
 import { Input } from "@/components/ui/input"
 import {
   User,
@@ -854,6 +855,13 @@ return (
                         Collect now
                       </Button>
                     )}
+                    <LinkedPartyBanner
+                      mode="customer"
+                      entityId={customer.customer_id}
+                      userId={userId}
+                      deviceId={userId}
+                      variant="button"
+                    />
                   </div>
                 </div>
 

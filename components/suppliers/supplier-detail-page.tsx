@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
+import { LinkedPartyBanner } from "@/components/shared/linked-party-banner"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import {
@@ -401,6 +402,14 @@ export default function SupplierDetailPage({
                 <div className="text-[11px] text-slate-500 mt-0.5">Refunded credits</div>
               </div>
             </div>
+
+            <LinkedPartyBanner
+              mode="supplier"
+              entityId={supplierId}
+              userId={userId}
+              deviceId={userId}
+              onSettled={loadSupplierData}
+            />
 
             {/* PURCHASES TABLE CARD */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">

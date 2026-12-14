@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Loader2 } from "lucide-react"
+import { PartyLinkSelect } from "@/components/shared/party-link-select"
 
 interface SimpleEditModalProps {
   isOpen: boolean
@@ -191,6 +192,10 @@ function SimpleEditModal({ isOpen, onClose, onSuccess, supplierId, userId }: Sim
               <div className="p-3 bg-red-50 border border-red-200 rounded-md">
                 <p className="text-sm text-red-600">{error}</p>
               </div>
+            )}
+
+            {supplierId && (
+              <PartyLinkSelect mode="supplier" entityId={supplierId} userId={userId} />
             )}
 
             <div className="flex justify-end gap-2 pt-4">

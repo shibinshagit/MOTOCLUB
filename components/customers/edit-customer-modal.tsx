@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { PartyLinkSelect } from "@/components/shared/party-link-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -192,6 +193,10 @@ export default function EditCustomerModal({ isOpen, onClose, customer, userId }:
             />
             {errors.address && <p className="text-red-500 text-xs mt-1">{errors.address}</p>}
           </div>
+
+          {customer?.id && (
+            <PartyLinkSelect mode="customer" entityId={customer.id} userId={userId} />
+          )}
         </div>
 
         <DialogFooter>
