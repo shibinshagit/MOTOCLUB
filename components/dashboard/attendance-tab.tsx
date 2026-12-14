@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { getFilteredAttendance, updateAttendanceStatus, AttendanceRecord } from "@/app/actions/attendance-actions"
+import { getFilteredAttendance, updateAttendanceStatus, getStaffAttendanceHistory, AttendanceRecord } from "@/app/actions/attendance-actions"
 import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText } from "lucide-react"
 
 export default function AttendanceTab() {
@@ -48,7 +48,7 @@ export default function AttendanceTab() {
 
   // Filters
   const globalDateRange = useAppSelector(selectDateRange)
-  const [dateRange, setDateRange] = useState("Custom Date")
+  const [dateRange, setDateRange] = useState("Today")
   const [customStartDate, setCustomStartDate] = useState(() => globalDateRange.from || getLocalDateString())
   const [customEndDate, setCustomEndDate] = useState(() => globalDateRange.to || getLocalDateString())
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth().toString())
@@ -99,7 +99,6 @@ export default function AttendanceTab() {
     if (globalDateRange?.from && globalDateRange?.to) {
       setCustomStartDate(globalDateRange.from)
       setCustomEndDate(globalDateRange.to)
-      setDateRange("Custom Date")
     }
   }, [globalDateRange?.from, globalDateRange?.to])
   
@@ -124,6 +123,36 @@ export default function AttendanceTab() {
   const [editRemarks, setEditRemarks] = useState("")
   const [editError, setEditError] = useState("")
   const [isSaving, setIsSaving] = useState(false)
+
+  // Staff Detail Modal State
+  const [detailModalOpen, setDetailModalOpen] = useState(false)
+  const [detailStaff, setDetailStaff] = useState<AttendanceRecord | null>(null)
+  const [detailRecords, setDetailRecords] = useState<AttendanceRecord[]>([])
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false)
+  const [detailMonth, setDetailMonth] = useState(new Date().getMonth())
+  const [detailYear, setDetailYear] = useState(new Date().getFullYear())
+
+  const fetchStaffDetail = async (staffId: number, month: number, year: number) => {
+    setIsLoadingDetail(true)
+    const start = getLocalDateString(new Date(year, month, 1))
+    const end = getLocalDateString(new Date(year, month + 1, 0))
+    const res = await getStaffAttendanceHistory(staffId, start, end)
+    if (res.success && res.data) {
+      setDetailRecords(res.data)
+    } else {
+      setDetailRecords([])
+    }
+    setIsLoadingDetail(false)
+  }
+
+  const handleStaffClick = (record: AttendanceRecord) => {
+    setDetailStaff(record)
+    const now = new Date()
+    setDetailMonth(now.getMonth())
+    setDetailYear(now.getFullYear())
+    setDetailModalOpen(true)
+    fetchStaffDetail(record.staff_id, now.getMonth(), now.getFullYear())
+  }
 
   const getDateRangeValues = () => {
     const today = new Date()
@@ -237,21 +266,50 @@ export default function AttendanceTab() {
     if (res.success) {
       setEditModalOpen(false)
       fetchAttendance()
+      if (detailModalOpen && detailStaff) {
+        fetchStaffDetail(detailStaff.staff_id, detailMonth, detailYear)
+      }
     } else {
       setEditError(res.message || "Failed to update attendance")
     }
     setIsSaving(false)
   }
 
-  const filteredAttendance = attendance.filter(a => {
-    const matchesSearch = (a.staff_name || "").toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          (a.staff_phone || "").includes(searchTerm) ||
-                          (a.staff_role || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          getRoleBadge(a.staff_role).label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (a.remarks || "").toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesRole = roleFilter === "All" || (a.staff_role || "").toLowerCase() === roleFilter.toLowerCase()
-    return matchesSearch && matchesRole
-  })
+  const ROLE_ORDER: Record<string, number> = {
+    admin: 1,
+    analytics: 2,
+    media_manager: 3,
+    staff: 4,
+    purchase_manager: 5,
+    logistics: 6,
+  }
+
+  // Keep one row per active staff member and sort by role order, then name
+  const uniqueStaffAttendance = Array.from(
+    attendance.reduce((map, record) => {
+      if (!map.has(record.staff_id)) {
+        map.set(record.staff_id, record)
+      }
+      return map
+    }, new Map<number, AttendanceRecord>()).values()
+  )
+
+  const filteredAttendance = uniqueStaffAttendance
+    .filter(a => {
+      const matchesSearch = (a.staff_name || "").toLowerCase().includes(searchTerm.toLowerCase()) || 
+                            (a.staff_phone || "").includes(searchTerm) ||
+                            (a.staff_role || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+                            getRoleBadge(a.staff_role).label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                            (a.remarks || "").toLowerCase().includes(searchTerm.toLowerCase())
+      const matchesRole = roleFilter === "All" || (a.staff_role || "").toLowerCase() === roleFilter.toLowerCase()
+      return matchesSearch && matchesRole
+    })
+    .sort((a, b) => {
+      const roleA = ROLE_ORDER[(a.staff_role || "staff").toLowerCase()] || 99
+      const roleB = ROLE_ORDER[(b.staff_role || "staff").toLowerCase()] || 99
+      if (roleA !== roleB) return roleA - roleB
+      return (a.staff_name || "").localeCompare(b.staff_name || "")
+    })
 
   const formatTime = (val: Date | string | null) => {
     if (!val) return "-"
@@ -443,12 +501,12 @@ export default function AttendanceTab() {
                 <SelectTrigger className="w-[160px]"><SelectValue placeholder="Role" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="All">All Roles</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="analytics">Analytics</SelectItem>
+                  <SelectItem value="media_manager">Media Manager</SelectItem>
                   <SelectItem value="staff">Staff</SelectItem>
                   <SelectItem value="purchase_manager">Purchase Manager</SelectItem>
                   <SelectItem value="logistics">Logistics</SelectItem>
-                  <SelectItem value="media_manager">Media Manager</SelectItem>
-                  <SelectItem value="analytics">Analytics</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -469,9 +527,6 @@ export default function AttendanceTab() {
                 <thead className="text-xs text-gray-700 uppercase bg-gray-50 print:bg-white print:border-b">
                   <tr>
                     <th className="px-4 py-3 font-medium">Photo</th>
-                    {dateRange !== "Today" && (
-                      <th className="px-4 py-3 font-medium">Date</th>
-                    )}
                     <th className="px-4 py-3 font-medium">Staff Name</th>
                     <th className="px-4 py-3 font-medium">Role</th>
                     <th className="px-4 py-3 font-medium">Status</th>
@@ -484,15 +539,16 @@ export default function AttendanceTab() {
                 </thead>
                 <tbody className="divide-y print:divide-gray-200">
                   {filteredAttendance.map((record) => (
-                    <tr key={`${record.staff_id}-${record.date}`} className="hover:bg-gray-50 print:hover:bg-transparent">
+                    <tr
+                      key={record.staff_id}
+                      onClick={() => handleStaffClick(record)}
+                      className="hover:bg-gray-50 cursor-pointer print:hover:bg-transparent"
+                    >
                       <td className="px-4 py-3">
                         <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
                           <UserCircle className="h-6 w-6" />
                         </div>
                       </td>
-                      {dateRange !== "Today" && (
-                        <td className="px-4 py-3 font-medium whitespace-nowrap">{formatDate(record.date)}</td>
-                      )}
                       <td className="px-4 py-3 font-medium">{record.staff_name}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${getRoleBadge(record.staff_role).className}`}>
@@ -531,7 +587,7 @@ export default function AttendanceTab() {
                           <span className="text-gray-400 font-mono">-</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right print:hidden">
+                      <td className="px-4 py-3 text-right print:hidden" onClick={(e) => e.stopPropagation()}>
                         <Button variant="ghost" size="sm" onClick={() => handleEditClick(record)} title="Edit Attendance or Note">
                           <Edit2 className="h-4 w-4" />
                         </Button>
@@ -608,6 +664,132 @@ export default function AttendanceTab() {
               Save changes
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Staff Detailed Day-by-Day Attendance Modal */}
+      <Dialog open={detailModalOpen} onOpenChange={setDetailModalOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-between gap-2 pr-6">
+              <div>
+                <span>{detailStaff?.staff_name}</span>
+                {detailStaff?.staff_role && (
+                  <span className={`ml-2 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${getRoleBadge(detailStaff.staff_role).className}`}>
+                    {getRoleBadge(detailStaff.staff_role).label}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-sm font-normal">
+                <Select
+                  value={String(detailMonth)}
+                  onValueChange={(val) => {
+                    const m = parseInt(val)
+                    setDetailMonth(m)
+                    if (detailStaff) fetchStaffDetail(detailStaff.staff_id, m, detailYear)
+                  }}
+                >
+                  <SelectTrigger className="w-[130px] h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["January","February","March","April","May","June","July","August","September","October","November","December"].map((name, idx) => (
+                      <SelectItem key={idx} value={String(idx)}>{name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(detailYear)}
+                  onValueChange={(val) => {
+                    const y = parseInt(val)
+                    setDetailYear(y)
+                    if (detailStaff) fetchStaffDetail(detailStaff.staff_id, detailMonth, y)
+                  }}
+                >
+                  <SelectTrigger className="w-[90px] h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {[2024, 2025, 2026, 2027].map((y) => (
+                      <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </DialogTitle>
+          </DialogHeader>
+
+          {isLoadingDetail ? (
+            <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /></div>
+          ) : (
+            <div className="rounded-md border overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-gray-700 uppercase bg-gray-50">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Date</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
+                    <th className="px-3 py-2 font-medium">Check In</th>
+                    <th className="px-3 py-2 font-medium">Check Out</th>
+                    <th className="px-3 py-2 font-medium">Working Hrs</th>
+                    <th className="px-3 py-2 font-medium">Remarks</th>
+                    <th className="px-3 py-2 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {Array.from({ length: new Date(detailYear, detailMonth + 1, 0).getDate() }, (_, idx) => {
+                    const day = idx + 1
+                    const dateStr = `${detailYear}-${String(detailMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+                    const rec = detailRecords.find((r) => {
+                      const d = typeof r.date === "string" ? r.date.split("T")[0] : new Date(r.date).toISOString().split("T")[0]
+                      return d === dateStr
+                    })
+                    const dayRecord: AttendanceRecord = rec || {
+                      id: 0,
+                      company_id: detailStaff?.company_id || null,
+                      device_id: detailStaff?.device_id || device?.id || 0,
+                      staff_id: detailStaff?.staff_id || 0,
+                      date: dateStr,
+                      check_in: null,
+                      check_out: null,
+                      working_minutes: 0,
+                      late_minutes: 0,
+                      early_exit_minutes: 0,
+                      overtime_minutes: 0,
+                      status: "",
+                      remarks: null,
+                      shift_id: null,
+                      staff_name: detailStaff?.staff_name,
+                      staff_role: detailStaff?.staff_role,
+                    }
+                    return (
+                      <tr key={dateStr} className="hover:bg-gray-50">
+                        <td className="px-3 py-2 whitespace-nowrap font-medium">{formatDate(dateStr)}</td>
+                        <td className="px-3 py-2">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                            dayRecord.status === 'Present' || (dayRecord.check_in && !dayRecord.status) ? 'bg-emerald-100 text-emerald-800' :
+                            dayRecord.status === 'Absent' ? 'bg-rose-100 text-rose-800' :
+                            dayRecord.status === 'Half Day' ? 'bg-blue-100 text-blue-800' :
+                            dayRecord.status === 'Leave' ? 'bg-purple-100 text-purple-800' :
+                            dayRecord.status === 'Holiday' ? 'bg-amber-100 text-amber-800' :
+                            dayRecord.status === 'Week Off' ? 'bg-slate-100 text-slate-800' :
+                            dayRecord.status === 'Note' ? 'bg-indigo-100 text-indigo-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {dayRecord.status === 'Note' ? 'Note Added' : (dayRecord.status || (dayRecord.check_in ? 'Present' : 'Not Marked'))}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">{formatTime(dayRecord.check_in)}</td>
+                        <td className="px-3 py-2">{formatTime(dayRecord.check_out)}</td>
+                        <td className="px-3 py-2">{formatHours(dayRecord.working_minutes)}</td>
+                        <td className="px-3 py-2 max-w-[160px] truncate text-gray-600">{dayRecord.remarks || "-"}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Button variant="ghost" size="sm" onClick={() => handleEditClick(dayRecord)} title="Edit Day">
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
