@@ -802,7 +802,7 @@ export default function EditSaleModal({ isOpen, onClose, saleId, userId, company
         status: derivedEditStatus, // Map dropdown directly to fulfillment status
         paymentStatus: newPaymentStatus,
         paymentMethod: paymentMethod,
-        saleDate: date?.toISOString() || new Date().toISOString(),
+        saleDate: date ? date.toISOString() : undefined,
         originalStatus: originalStatus,
         discount: discountAmount,
         taxRate: taxRate,

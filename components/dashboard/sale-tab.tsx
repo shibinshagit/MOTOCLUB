@@ -235,9 +235,9 @@ export default function SaleTab({
   const [deviceCurrencyState, setDeviceCurrencyState] = useState(deviceCurrency || "QAR")
   const [date, setDate] = useState<Date>(new Date())
 
-  const getEntrySaleDate = (pickedDate?: Date, isEdit?: boolean): string => {
+  const getEntrySaleDate = (pickedDate?: Date, isEdit?: boolean): string | undefined => {
     const now = new Date()
-    if (!pickedDate || isNaN(pickedDate.getTime())) return now.toISOString()
+    if (!pickedDate || isNaN(pickedDate.getTime())) return isEdit ? undefined : now.toISOString()
     if (isEdit) {
       const hasTime = !(pickedDate.getHours() === 0 && pickedDate.getMinutes() === 0 && pickedDate.getSeconds() === 0)
       if (hasTime) return pickedDate.toISOString()

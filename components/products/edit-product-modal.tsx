@@ -482,8 +482,10 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
             batch_number: "AUTO_GENERATE"
           }]
         } else {
+          const singleVariantFallbackStock = initialVariants.length === 1 ? (Number((product as any).device_stock ?? product.stock) || 0) : 0
           initialVariants = initialVariants.map((v: any) => ({
             ...v,
+            stock: v.stock !== undefined && v.stock !== null && Number(v.stock) > 0 ? Number(v.stock) : singleVariantFallbackStock,
             wholesale_price: v.wholesale_price ?? v.cost_price ?? product.wholesale_price ?? 0,
             price: v.msp !== undefined && v.msp !== null && Number(v.msp) > 0 ? Number(v.msp) : (Number(v.price) || Number(product.msp) || 0),
             msp: v.msp !== undefined && v.msp !== null ? Number(v.msp) : (Number(v.price) || Number(product.msp) || 0),

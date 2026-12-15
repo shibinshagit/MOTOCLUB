@@ -3292,16 +3292,23 @@ function calculateSaleChanges(
     }
   }
 
+  const origDateObj = new Date(original.sale_date)
+  const incomingDateObj = newData.saleDate ? new Date(newData.saleDate) : null
+  const isSameCalendarDay = incomingDateObj
+    ? origDateObj.toISOString().slice(0, 10) === incomingDateObj.toISOString().slice(0, 10)
+    : true
+  const resolvedNewDate = incomingDateObj && !isSameCalendarDay ? incomingDateObj : origDateObj
+
   return {
-    dateChanged: newData.saleDate ? new Date(original.sale_date).getTime() !== new Date(newData.saleDate).getTime() : false,
+    dateChanged: origDateObj.getTime() !== resolvedNewDate.getTime(),
     statusChanged: original.status !== newOrderStatus || original.payment_status !== newPaymentStatus,
     totalChanged: Number(original.total_amount) !== newTotal,
     discountChanged: originalDiscountAmount !== newDiscountAmount,
     receivedChanged: Number(original.received_amount || 0) !== newReceivedAmount,
     itemsChanged: JSON.stringify(originalItems) !== JSON.stringify(newItems),
 
-    originalDate: new Date(original.sale_date),
-    newDate: newData.saleDate ? new Date(newData.saleDate) : new Date(original.sale_date),
+    originalDate: origDateObj,
+    newDate: resolvedNewDate,
     originalStatus: original.status,
     newStatus: newOrderStatus,
     originalPaymentStatus: original.payment_status,

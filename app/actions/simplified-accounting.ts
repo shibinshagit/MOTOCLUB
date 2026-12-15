@@ -236,17 +236,13 @@ export async function recordSaleTransaction(saleData: {
       return { success: false, error: "Missing required fields: saleId, deviceId, or userId" }
     }
 
-    // Clear existing financial_transactions for this sale to avoid duplicate ledger entries
-    await sql`
-      DELETE FROM financial_transactions
-      WHERE transaction_type = 'sale' AND reference_type = 'sale' AND reference_id = ${saleData.saleId}
-    `
+    // Resolve effective saleDate: use provided saleDate, or fall back to existing sales.sale_date
+    let effectiveSaleDate = saleData.saleDate ? new Date(saleData.saleDate) : null
+    if (!effectiveSaleDate || isNaN(effectiveSaleDate.getTime())) {
+      const saleRows = await sql`SELECT sale_date FROM sales WHERE id = ${saleData.saleId} LIMIT 1`
+      effectiveSaleDate = saleRows[0]?.sale_date ? new Date(saleRows[0].sale_date) : new Date()
+    }
 
-    // Calculate accounting values based on sale status
-    let debitAmount = 0
-    let creditAmount = 0
-    let costAmount = 0
-    let description = ""
     const totalAmount = Number(saleData.totalAmount) || 0
     const receivedAmount = Number(saleData.receivedAmount) || 0
     const productCredit =
@@ -259,6 +255,104 @@ export async function recordSaleTransaction(saleData: {
       saleData.status === "Completed" ||
       saleData.status === "Paid" ||
       (totalAmount > 0 && receivedAmount >= totalAmount)
+
+    const targetCredit = isPaidOrCompleted
+      ? productBillAmount
+      : Math.min(receivedAmount, productBillAmount)
+
+    // Check existing 'sale' and 'customer_payment' rows so we preserve their original dates and only append new payments
+    const saleTagPattern = `%Sale #${saleData.saleId}%`
+    const allocPattern = `%"saleId":${saleData.saleId}%`
+    const existingSaleRows = await sql`
+      SELECT id, transaction_type, credit_amount, transaction_date, notes
+      FROM financial_transactions
+      WHERE (
+        (transaction_type = 'sale' AND reference_type = 'sale' AND reference_id = ${saleData.saleId})
+        OR (transaction_type = 'customer_payment' AND (
+          (reference_type = 'sale' AND reference_id = ${saleData.saleId})
+          OR description ILIKE ${saleTagPattern}
+          OR notes ILIKE ${allocPattern}
+        ))
+      )
+      ORDER BY id ASC
+    `
+
+    if (existingSaleRows.length > 0 && saleData.status !== "Cancelled") {
+      const alreadyRecordedCredit = existingSaleRows.reduce((sum: number, r: any) => {
+        if (r.transaction_type === 'customer_payment' && r.notes) {
+          try {
+            const parsed = JSON.parse(r.notes)
+            if (Array.isArray(parsed?.allocations)) {
+              const alloc = parsed.allocations.find((a: any) => Number(a.saleId) === Number(saleData.saleId))
+              if (alloc) return sum + (Number(alloc.allocatedAmount) || 0)
+            }
+          } catch {}
+        }
+        return sum + (Number(r.credit_amount) || 0)
+      }, 0)
+
+      if (targetCredit <= alreadyRecordedCredit + 0.01) {
+        // Payment total unchanged: if individual 'sale' payment rows were edited, update their amounts in-place while keeping original dates
+        const saleOnlyRows = existingSaleRows.filter((r: any) => r.transaction_type === 'sale')
+        if (saleData.payments && saleData.payments.length === saleOnlyRows.length) {
+          for (let i = 0; i < saleOnlyRows.length; i++) {
+            const p = saleData.payments[i]
+            const row = saleOnlyRows[i]
+            const newAmt = Number(p.amount) || 0
+            if (Math.abs(newAmt - (Number(row.credit_amount) || 0)) > 0.01) {
+              await sql`
+                UPDATE financial_transactions
+                SET
+                  amount = ${newAmt},
+                  received_amount = ${newAmt},
+                  credit_amount = ${newAmt},
+                  payment_method = ${p.paymentMethod || saleData.paymentMethod || "UPI"},
+                  updated_at = NOW()
+                WHERE id = ${row.id}
+              `
+            }
+          }
+        }
+        return { success: true, transactionId: Number(existingSaleRows[0].id) }
+      }
+
+      if (targetCredit > alreadyRecordedCredit + 0.01) {
+        // New payment added: append only the new difference with today's timestamp, keeping existing rows intact
+        const newPaymentAmount = Number((targetCredit - alreadyRecordedCredit).toFixed(2))
+        const lastPayment = saleData.payments && saleData.payments.length > 0
+          ? saleData.payments[saleData.payments.length - 1]
+          : null
+        const pm = lastPayment?.paymentMethod || saleData.paymentMethod || "UPI"
+        const refStr = lastPayment?.referenceNumber ? ` (Ref: ${lastPayment.referenceNumber})` : ""
+        const newDesc = `Sale #${saleData.saleId} - ${saleData.status} - ${pm}${refStr} - Customer: ${saleData.customerId ? `ID ${saleData.customerId}` : "Walk-in"}`
+        const companyId = await getDeviceCompanyId(saleData.deviceId)
+        const insertRes = await sql`
+          INSERT INTO financial_transactions (
+            transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'sale', 'sale', ${saleData.saleId},
+            ${newPaymentAmount}, ${newPaymentAmount}, 0, 0, ${newPaymentAmount},
+            ${saleData.status}, ${pm}, ${newDesc},
+            ${saleData.deviceId}, ${companyId}, ${saleData.userId}, ${new Date()}
+          ) RETURNING id
+        `
+        return { success: true, transactionId: Number(insertRes[0]?.id) }
+      }
+    }
+
+    // Clear existing financial_transactions for this sale when creating fresh or reducing/cancelling
+    await sql`
+      DELETE FROM financial_transactions
+      WHERE transaction_type = 'sale' AND reference_type = 'sale' AND reference_id = ${saleData.saleId}
+    `
+
+    // Calculate accounting values based on sale status
+    let debitAmount = 0
+    let creditAmount = 0
+    let costAmount = 0
+    let description = ""
 
     // For partial payments, record exactly the money received (never dilute with fractional courier ratios)
     const productReceived = isPaidOrCompleted
@@ -310,12 +404,12 @@ export async function recordSaleTransaction(saleData: {
     let lastInsertedId: number | undefined
 
     if (activePayments.length > 1) {
-      // Create separate ledger entry for each payment method in split payment
-      const totalSplitPaid = activePayments.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+      // Create separate ledger entry for each payment method in split payment, capped at targetCredit so courier is not double-counted
+      let remainingToRecord = targetCredit
 
       for (const p of activePayments) {
         const pAmt = Number(p.amount) || 0
-        if (pAmt <= 0) continue
+        if (pAmt <= 0 || remainingToRecord <= 0.01) continue
 
         const isThisCod = isCod(p.paymentMethod)
         if (isThisCod && (saleData.status === "Partial" || saleData.status === "Credit" || saleData.status === "Pending")) {
@@ -323,8 +417,9 @@ export async function recordSaleTransaction(saleData: {
           continue
         }
 
-        const pCreditAmount = pAmt
-        const pReceived = pAmt
+        const pCreditAmount = Number(Math.min(pAmt, remainingToRecord).toFixed(2))
+        remainingToRecord = Number((remainingToRecord - pCreditAmount).toFixed(2))
+        const pReceived = pCreditAmount
         const pDebitAmount = 0
         const pCostAmount = productBillAmount > 0
           ? (pAmt / productBillAmount) * (Number(saleData.cogsAmount) || 0)
@@ -342,7 +437,7 @@ export async function recordSaleTransaction(saleData: {
             'sale', 'sale', ${saleData.saleId},
             ${pAmt.toFixed(2)}, ${pReceived.toFixed(2)}, ${pCostAmount.toFixed(2)}, ${pDebitAmount.toFixed(2)}, ${pCreditAmount.toFixed(2)},
             ${saleData.status}, ${p.paymentMethod || "Cash"}, ${pDesc}, 
-            ${saleData.deviceId}, ${await getDeviceCompanyId(saleData.deviceId)}, ${saleData.userId}, ${saleData.saleDate}
+            ${saleData.deviceId}, ${await getDeviceCompanyId(saleData.deviceId)}, ${saleData.userId}, ${effectiveSaleDate}
           ) RETURNING id
         `
         lastInsertedId = res[0]?.id
@@ -360,7 +455,7 @@ export async function recordSaleTransaction(saleData: {
             'sale', 'sale', ${saleData.saleId},
             ${productBillAmount}, ${receivedAmountForRecord}, ${costAmount}, ${debitAmount}, ${creditAmount},
             ${saleData.status}, ${pm}, ${description}, 
-            ${saleData.deviceId}, ${await getDeviceCompanyId(saleData.deviceId)}, ${saleData.userId}, ${saleData.saleDate}
+            ${saleData.deviceId}, ${await getDeviceCompanyId(saleData.deviceId)}, ${saleData.userId}, ${effectiveSaleDate}
           ) RETURNING id
         `
         lastInsertedId = res[0]?.id
@@ -1371,7 +1466,7 @@ export async function syncSaleShippingTransactions(shippingData: {
   saleId: number
   deviceId: number
   userId: number
-  saleDate: Date
+  saleDate?: Date
   paymentMethod: string
   status: string
   paymentStatus?: string
@@ -1388,14 +1483,6 @@ export async function syncSaleShippingTransactions(shippingData: {
   try {
     // company_id comes from the device, never a fixed value
     const companyId = await getDeviceCompanyId(shippingData.deviceId)
-
-    await sql`
-      DELETE FROM financial_transactions
-      WHERE (reference_type = 'sale' OR reference_type = 'sale_shipping')
-        AND reference_id = ${shippingData.saleId}
-        AND device_id = ${shippingData.deviceId}
-        AND transaction_type = 'sale_shipping'
-    `
 
     if (shippingData.status === "Cancelled") {
       return { success: true as const, transactionIds: [] as number[] }
@@ -1452,44 +1539,100 @@ export async function syncSaleShippingTransactions(shippingData: {
       courierCredit = (receivedAmount / totalAmount) * courierPaidExtra
     }
 
+    let resolvedSaleDate = shippingData.saleDate ? new Date(shippingData.saleDate) : null
+    if (!resolvedSaleDate || isNaN(resolvedSaleDate.getTime())) {
+      const saleRows = await sql`SELECT sale_date FROM sales WHERE id = ${shippingData.saleId} LIMIT 1`
+      resolvedSaleDate = saleRows[0]?.sale_date ? new Date(saleRows[0].sale_date) : new Date()
+    }
+
     const transactionIds: number[] = []
-    const collectionDate = ensureDateTime(shippingData.saleDate || shippingData.transactionDate)
-    const expenseDate = ensureDateTime(shippingData.transactionDate || shippingData.saleDate)
+    const collectionDate = ensureDateTime(resolvedSaleDate || shippingData.transactionDate)
+    const expenseDate = ensureDateTime(shippingData.transactionDate || resolvedSaleDate)
 
     // 1. Courier charge collected from customer (Money In)
     if (courierCredit > 0) {
-      const result = await sql`
-        INSERT INTO financial_transactions (
-          transaction_type, reference_type, reference_id,
-          amount, received_amount, cost_amount, debit_amount, credit_amount,
-          status, payment_method, description, device_id, company_id, created_by, transaction_date
-        ) VALUES (
-          'sale_shipping', 'sale', ${shippingData.saleId},
-          ${courierCredit}, ${isPaidOrCompleted ? courierCredit : 0}, 0, 0, ${courierCredit},
-          ${isPaidOrCompleted ? 'Completed' : shippingData.status}, ${shippingData.paymentMethod || "Cash"},
-          ${`Sale #${shippingData.saleId} - Courier charge collected`},
-          ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${collectionDate.toISOString()}
-        ) RETURNING id
+      const existingCollectedRows = await sql`
+        SELECT id FROM financial_transactions
+        WHERE reference_type = 'sale'
+          AND reference_id = ${shippingData.saleId}
+          AND transaction_type = 'sale_shipping'
+          AND description ILIKE '%Courier charge collected%'
+        ORDER BY id ASC
+        LIMIT 1
       `
-      transactionIds.push(Number(result[0]?.id))
+
+      if (existingCollectedRows.length > 0) {
+        const existingId = Number(existingCollectedRows[0].id)
+        await sql`
+          UPDATE financial_transactions
+          SET
+            amount = ${courierCredit},
+            received_amount = ${isPaidOrCompleted ? courierCredit : 0},
+            credit_amount = ${courierCredit},
+            status = ${isPaidOrCompleted ? 'Completed' : shippingData.status},
+            updated_at = NOW()
+          WHERE id = ${existingId}
+        `
+        transactionIds.push(existingId)
+      } else {
+        const result = await sql`
+          INSERT INTO financial_transactions (
+            transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'sale_shipping', 'sale', ${shippingData.saleId},
+            ${courierCredit}, ${isPaidOrCompleted ? courierCredit : 0}, 0, 0, ${courierCredit},
+            ${isPaidOrCompleted ? 'Completed' : shippingData.status}, ${shippingData.paymentMethod || "Cash"},
+            ${`Sale #${shippingData.saleId} - Courier charge collected`},
+            ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${collectionDate.toISOString()}
+          ) RETURNING id
+        `
+        transactionIds.push(Number(result[0]?.id))
+      }
     }
 
     // 2. Courier charge paid by company (Money Out - company expense for shipping / direct dropship)
     if (expenseCourier > 0) {
-      const result = await sql`
-        INSERT INTO financial_transactions (
-          transaction_type, reference_type, reference_id,
-          amount, received_amount, cost_amount, debit_amount, credit_amount,
-          status, payment_method, description, device_id, company_id, created_by, transaction_date
-        ) VALUES (
-          'sale_shipping', 'sale', ${shippingData.saleId},
-          ${expenseCourier}, ${expenseCourier}, 0, ${expenseCourier}, 0,
-          'Completed', ${shippingData.paymentMethod || "Cash"},
-          ${`Sale #${shippingData.saleId} - Courier charge`},
-          ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${expenseDate.toISOString()}
-        ) RETURNING id
+      const existingCourierRows = await sql`
+        SELECT id FROM financial_transactions
+        WHERE reference_type = 'sale'
+          AND reference_id = ${shippingData.saleId}
+          AND transaction_type = 'sale_shipping'
+          AND (description ILIKE '%Courier charge%' OR description ILIKE '%Courier expense%')
+          AND description NOT ILIKE '%Courier charge collected%'
+        ORDER BY id ASC
+        LIMIT 1
       `
-      transactionIds.push(Number(result[0]?.id))
+
+      if (existingCourierRows.length > 0) {
+        const existingId = Number(existingCourierRows[0].id)
+        await sql`
+          UPDATE financial_transactions
+          SET
+            amount = ${expenseCourier},
+            received_amount = ${expenseCourier},
+            debit_amount = ${expenseCourier},
+            updated_at = NOW()
+          WHERE id = ${existingId}
+        `
+        transactionIds.push(existingId)
+      } else {
+        const result = await sql`
+          INSERT INTO financial_transactions (
+            transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'sale_shipping', 'sale', ${shippingData.saleId},
+            ${expenseCourier}, ${expenseCourier}, 0, ${expenseCourier}, 0,
+            'Completed', ${shippingData.paymentMethod || "Cash"},
+            ${`Sale #${shippingData.saleId} - Courier charge`},
+            ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${expenseDate.toISOString()}
+          ) RETURNING id
+        `
+        transactionIds.push(Number(result[0]?.id))
+      }
     }
 
     // 3. Packing expense paid by company (Money Out)

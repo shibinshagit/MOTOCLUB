@@ -881,7 +881,7 @@ export async function updateJobCard(id: number, input: any) {
           deviceId: deviceId,
           userId: staffId || deviceId,
           customerId: resolvedCustomerId,
-          saleDate: new Date(),
+          saleDate: undefined,
           productCreditAmount: itemsSubtotal,
           payments: Array.isArray(input.payments) && input.payments.length > 0 ? input.payments : undefined,
         })
@@ -894,7 +894,7 @@ export async function updateJobCard(id: number, input: any) {
         saleId: id,
         deviceId: deviceId,
         userId: staffId || deviceId,
-        saleDate: new Date(),
+        saleDate: undefined,
         paymentMethod: primaryPaymentMethod,
         status: nextOrderStatus,
         paymentStatus: nextPaymentStatus,
@@ -1384,7 +1384,7 @@ export async function markJobCardPaid(saleId: number, deviceId: number) {
           deviceId: saleDeviceId,
           userId: session?.staffId || saleDeviceId,
           customerId: saleDetails.customer_id,
-          saleDate: new Date(),
+          saleDate: undefined,
           productCreditAmount: itemsSubtotal,
         })
 
@@ -1392,7 +1392,7 @@ export async function markJobCardPaid(saleId: number, deviceId: number) {
           saleId,
           deviceId: saleDeviceId,
           userId: session?.staffId || saleDeviceId,
-          saleDate: new Date(),
+          saleDate: undefined,
           paymentMethod: saleDetails.payment_method || "UPI",
           status: "Completed",
           paymentStatus: "Paid",
