@@ -1476,20 +1476,45 @@ export async function syncSaleShippingTransactions(shippingData: {
 
     // 2. Courier charge paid by company (Money Out - company expense for shipping / direct dropship)
     if (expenseCourier > 0) {
-      const result = await sql`
-        INSERT INTO financial_transactions (
-          transaction_type, reference_type, reference_id,
-          amount, received_amount, cost_amount, debit_amount, credit_amount,
-          status, payment_method, description, device_id, company_id, created_by, transaction_date
-        ) VALUES (
-          'sale_shipping', 'sale', ${shippingData.saleId},
-          ${expenseCourier}, ${expenseCourier}, 0, ${expenseCourier}, 0,
-          'Completed', ${shippingData.paymentMethod || "Cash"},
-          ${`Sale #${shippingData.saleId} - Courier charge`},
-          ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${expenseDate.toISOString()}
-        ) RETURNING id
+      const existingCourierRows = await sql`
+        SELECT id FROM financial_transactions
+        WHERE reference_type = 'sale'
+          AND reference_id = ${shippingData.saleId}
+          AND transaction_type = 'sale_shipping'
+          AND (description ILIKE '%Courier charge%' OR description ILIKE '%Courier expense%')
+          AND description NOT ILIKE '%Courier charge collected%'
+        ORDER BY id ASC
+        LIMIT 1
       `
-      transactionIds.push(Number(result[0]?.id))
+
+      if (existingCourierRows.length > 0) {
+        const existingId = Number(existingCourierRows[0].id)
+        await sql`
+          UPDATE financial_transactions
+          SET
+            amount = ${expenseCourier},
+            received_amount = ${expenseCourier},
+            debit_amount = ${expenseCourier},
+            updated_at = NOW()
+          WHERE id = ${existingId}
+        `
+        transactionIds.push(existingId)
+      } else {
+        const result = await sql`
+          INSERT INTO financial_transactions (
+            transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'sale_shipping', 'sale', ${shippingData.saleId},
+            ${expenseCourier}, ${expenseCourier}, 0, ${expenseCourier}, 0,
+            'Completed', ${shippingData.paymentMethod || "Cash"},
+            ${`Sale #${shippingData.saleId} - Courier charge`},
+            ${shippingData.deviceId}, ${companyId}, ${shippingData.userId}, ${expenseDate.toISOString()}
+          ) RETURNING id
+        `
+        transactionIds.push(Number(result[0]?.id))
+      }
     }
 
     // 3. Packing expense paid by company (Money Out)
