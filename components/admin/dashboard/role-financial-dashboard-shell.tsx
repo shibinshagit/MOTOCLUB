@@ -52,7 +52,7 @@ export default function RoleFinancialDashboardShell({
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-screen overflow-hidden bg-background flex flex-col">
       <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-card px-2 sm:px-4">
         <div className="flex items-center shrink-0 min-w-0 mr-1 sm:mr-3">
           {enableSidebar && (
@@ -109,7 +109,7 @@ export default function RoleFinancialDashboardShell({
       {enableSidebar ? (
         <div className="flex flex-1 min-h-0">
           {/* Desktop Sidebar */}
-          <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card">
+          <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card sticky top-0 h-screen overflow-y-auto shrink-0">
             <nav className="flex-1 space-y-1 p-3">
               <Button
                 variant={activeTab === "home" ? "secondary" : "ghost"}
