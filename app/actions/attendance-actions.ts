@@ -224,7 +224,9 @@ export async function getFilteredAttendance(
         s.device_id, 
         a.id, 
         COALESCE(a.date::text, ${filters.startDate}::text) as date,
-        a.check_in, a.check_out, a.working_minutes, COALESCE(a.break_minutes, 0) as break_minutes, a.breaks, a.late_minutes, 
+        to_char(a.check_in, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_in,
+        to_char(a.check_out, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_out,
+        a.working_minutes, COALESCE(a.break_minutes, 0) as break_minutes, a.breaks, a.late_minutes, 
         a.early_exit_minutes, a.overtime_minutes, a.status, a.remarks, a.shift_id,
         s.name as staff_name,
         s.phone as staff_phone,
@@ -334,8 +336,8 @@ export async function updateAttendanceStatus(
       await sql`
         UPDATE staff_attendance
         SET 
-          check_in = ${updateData.check_in !== undefined ? updateData.check_in : sql`check_in`},
-          check_out = ${updateData.check_out !== undefined ? updateData.check_out : sql`check_out`},
+          check_in = ${updateData.check_in !== undefined ? (updateData.check_in ? sql`${updateData.check_in}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null) : sql`check_in`},
+          check_out = ${updateData.check_out !== undefined ? (updateData.check_out ? sql`${updateData.check_out}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null) : sql`check_out`},
           break_minutes = ${updateData.break_minutes !== undefined ? breakMins : sql`break_minutes`},
           status = ${updateData.status !== undefined ? updateData.status : sql`status`},
           remarks = ${updateData.remarks !== undefined ? updateData.remarks : sql`remarks`},
@@ -359,7 +361,8 @@ export async function updateAttendanceStatus(
           company_id, device_id, staff_id, date, check_in, check_out, working_minutes, break_minutes, status, remarks, marked_by_admin_id
         ) VALUES (
           ${companyId}, ${deviceId}, ${staffId}, ${date}, 
-          ${updateData.check_in || null}, ${updateData.check_out || null}, 
+          ${updateData.check_in ? sql`${updateData.check_in}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null},
+          ${updateData.check_out ? sql`${updateData.check_out}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null}, 
           ${workingMinutes}, ${breakMins}, ${updateData.status || 'Present'}, ${updateData.remarks || null}, ${deviceId}
         )
       `
@@ -377,7 +380,13 @@ export async function getStaffAttendanceHistory(staffId: number, startDate: stri
   try {
     noStore()
     const attendance = await sql`
-      SELECT * FROM staff_attendance
+      SELECT
+        id, company_id, device_id, staff_id, date,
+        to_char(check_in, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_in,
+        to_char(check_out, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_out,
+        working_minutes, COALESCE(break_minutes, 0) as break_minutes, breaks,
+        late_minutes, early_exit_minutes, overtime_minutes, status, remarks, shift_id
+      FROM staff_attendance
       WHERE staff_id = ${staffId} 
       AND date >= ${startDate}::date AND date <= ${endDate}::date
       ORDER BY date DESC
@@ -399,14 +408,25 @@ export async function getMyAttendance(month: number, year: number) {
     const endDate = `${year}-${String(month).padStart(2, '0')}-31`
 
     const history = await sql`
-      SELECT * FROM staff_attendance
+      SELECT
+        id, company_id, device_id, staff_id, date,
+        to_char(check_in, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_in,
+        to_char(check_out, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_out,
+        working_minutes, COALESCE(break_minutes, 0) as break_minutes, breaks,
+        late_minutes, early_exit_minutes, overtime_minutes, status, remarks, shift_id
+      FROM staff_attendance
       WHERE staff_id = ${session.staffId} 
       AND date >= ${startDate} AND date <= ${endDate}
       ORDER BY date DESC
     `
 
+    const normalizedHistory = history.map((r: any) => ({
+      ...r,
+      breaks: typeof r.breaks === "string" ? JSON.parse(r.breaks) : (Array.isArray(r.breaks) ? r.breaks : []),
+    }))
+
     const todayStr = getISTDateString()
-    const todayRecord = history.find((r: any) => {
+    const todayRecord = normalizedHistory.find((r: any) => {
       const d = typeof r.date === 'string' ? r.date.split("T")[0] : getISTDateString(new Date(r.date))
       return d === todayStr
     })
@@ -425,7 +445,7 @@ export async function getMyAttendance(month: number, year: number) {
 
     return {
       success: true,
-      data: history as AttendanceRecord[],
+      data: normalizedHistory as AttendanceRecord[],
       today: todayRecord as AttendanceRecord,
       pendingRequests,
     }
@@ -539,7 +559,8 @@ export async function takeBreak() {
       return { success: false, message: "Already checked out today" }
     }
 
-    const breaks: BreakInterval[] = Array.isArray(existing[0].breaks) ? existing[0].breaks : []
+    const rawBreaks = existing[0].breaks
+    const breaks: BreakInterval[] = typeof rawBreaks === "string" ? JSON.parse(rawBreaks) : (Array.isArray(rawBreaks) ? rawBreaks : [])
     if (breaks.length > 0 && breaks[breaks.length - 1].end === null) {
       return { success: false, message: "You are already on a break" }
     }
@@ -576,7 +597,8 @@ export async function resumeWork() {
       return { success: false, message: "No attendance record found for today" }
     }
 
-    const breaks: BreakInterval[] = Array.isArray(existing[0].breaks) ? existing[0].breaks : []
+    const rawBreaks = existing[0].breaks
+    const breaks: BreakInterval[] = typeof rawBreaks === "string" ? JSON.parse(rawBreaks) : (Array.isArray(rawBreaks) ? rawBreaks : [])
     const lastBreak = breaks[breaks.length - 1]
     if (!lastBreak || lastBreak.end !== null) {
       return { success: false, message: "No active break to resume from" }
@@ -635,7 +657,8 @@ export async function requestCheckOut() {
     }
 
     // If a break is currently open, close it automatically
-    const breaks: BreakInterval[] = Array.isArray(existing[0].breaks) ? existing[0].breaks : []
+    const rawBreaks = existing[0].breaks
+    const breaks: BreakInterval[] = typeof rawBreaks === "string" ? JSON.parse(rawBreaks) : (Array.isArray(rawBreaks) ? rawBreaks : [])
     if (breaks.length > 0 && breaks[breaks.length - 1].end === null) {
       const lastBreak = breaks[breaks.length - 1]
       const mins = Math.max(0, Math.floor((now.getTime() - new Date(lastBreak.start).getTime()) / (1000 * 60)))
@@ -724,7 +747,10 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
 
     const dateStr = typeof req.date === "string" ? req.date.split("T")[0] : getISTDateString(new Date(req.date))
     const existing = await sql`
-      SELECT id, check_in, check_out, COALESCE(break_minutes, 0) as break_minutes
+      SELECT id,
+        to_char(check_in, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_in,
+        to_char(check_out, 'YYYY-MM-DD"T"HH24:MI:SS"+05:30"') as check_out,
+        COALESCE(break_minutes, 0) as break_minutes
       FROM staff_attendance
       WHERE staff_id = ${req.staff_id} AND date = ${dateStr}::date
     `
@@ -739,7 +765,7 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
         }
         await sql`
           UPDATE staff_attendance
-          SET check_in = ${finalTime}, status = 'Present', working_minutes = ${workingMinutes},
+          SET check_in = ${finalTime}::timestamptz AT TIME ZONE 'Asia/Kolkata', status = 'Present', working_minutes = ${workingMinutes},
               marked_by_admin_id = ${adminDeviceId}, updated_at = CURRENT_TIMESTAMP
           WHERE id = ${rec.id}
         `
@@ -749,7 +775,7 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
             company_id, device_id, staff_id, date, check_in, status, break_minutes, working_minutes, marked_by_admin_id
           ) VALUES (
             ${req.company_id || null}, ${req.device_id}, ${req.staff_id}, ${dateStr}::date,
-            ${finalTime}, 'Present', 0, 0, ${adminDeviceId}
+            ${finalTime}::timestamptz AT TIME ZONE 'Asia/Kolkata', 'Present', 0, 0, ${adminDeviceId}
           )
         `
       }
@@ -763,7 +789,7 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
         }
         await sql`
           UPDATE staff_attendance
-          SET check_out = ${finalTime}, working_minutes = ${workingMinutes},
+          SET check_out = ${finalTime}::timestamptz AT TIME ZONE 'Asia/Kolkata', working_minutes = ${workingMinutes},
               marked_by_admin_id = ${adminDeviceId}, updated_at = CURRENT_TIMESTAMP
           WHERE id = ${rec.id}
         `
@@ -773,7 +799,7 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
             company_id, device_id, staff_id, date, check_out, status, break_minutes, working_minutes, marked_by_admin_id
           ) VALUES (
             ${req.company_id || null}, ${req.device_id}, ${req.staff_id}, ${dateStr}::date,
-            ${finalTime}, 'Present', 0, 0, ${adminDeviceId}
+            ${finalTime}::timestamptz AT TIME ZONE 'Asia/Kolkata', 'Present', 0, 0, ${adminDeviceId}
           )
         `
       }
