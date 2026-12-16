@@ -28,14 +28,23 @@ import {
   Briefcase,
   Phone,
   Building,
-  Edit3
+  Edit3,
+  LogIn,
+  LogOut,
+  Coffee,
+  Play
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { notifyError, notifySuccess } from "@/lib/notifications"
 import {
   getMyAttendance,
   saveAttendanceNote,
-  type AttendanceRecord
+  requestCheckIn,
+  takeBreak,
+  resumeWork,
+  requestCheckOut,
+  type AttendanceRecord,
+  type AttendanceRequest
 } from "@/app/actions/attendance-actions"
 import {
   createStaffRequest,
@@ -106,6 +115,9 @@ export default function StaffProfileTab() {
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  const [pendingRequests, setPendingRequests] = useState<AttendanceRequest[]>([])
+  const [attendanceActionLoading, setAttendanceActionLoading] = useState<string | null>(null)
+
   // --- ATTENDANCE FETCH & HELPERS ---
   const fetchAttendance = async () => {
     setIsLoadingAttendance(true)
@@ -113,8 +125,24 @@ export default function StaffProfileTab() {
     if (res.success) {
       setRecords(res.data || [])
       setTodayRecord(res.today || null)
+      setPendingRequests(res.pendingRequests || [])
     }
     setIsLoadingAttendance(false)
+  }
+
+  const handleAttendanceAction = async (
+    actionKey: string,
+    fn: () => Promise<{ success: boolean; message: string }>
+  ) => {
+    setAttendanceActionLoading(actionKey)
+    const res = await fn()
+    if (res.success) {
+      notifySuccess(toast, res.message)
+    } else {
+      notifyError(toast, res.message)
+    }
+    await fetchAttendance()
+    setAttendanceActionLoading(null)
   }
 
   useEffect(() => {
@@ -123,7 +151,12 @@ export default function StaffProfileTab() {
 
   const formatTime = (val: Date | string | null) => {
     if (!val) return "-"
-    return new Date(val).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    return new Date(val).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).toUpperCase()
   }
 
   const formatHours = (minutes: number) => {
@@ -467,6 +500,11 @@ export default function StaffProfileTab() {
               </div>
 
               <div className="flex justify-between items-center text-sm">
+                <span className="text-slate-500 font-medium">Break Time</span>
+                <span className="font-semibold text-slate-900">{formatHours(todayRecord?.break_minutes || 0)}</span>
+              </div>
+
+              <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500 font-medium">Working Hours</span>
                 <span className="font-semibold text-slate-900">{formatHours(todayRecord?.working_minutes || 0)}</span>
               </div>
@@ -477,6 +515,81 @@ export default function StaffProfileTab() {
                   {todayRecord?.remarks || "No remarks today"}
                 </span>
               </div>
+
+              {(() => {
+                const isOnLeave = todayRecord?.status === "Leave"
+                const hasCheckedIn = Boolean(todayRecord?.check_in)
+                const hasCheckedOut = Boolean(todayRecord?.check_out)
+                const pendingCheckIn = pendingRequests.some((r) => r.request_type === "check_in")
+                const pendingCheckOut = pendingRequests.some((r) => r.request_type === "check_out")
+                const breaks = Array.isArray(todayRecord?.breaks) ? todayRecord.breaks : []
+                const isOnBreak = breaks.length > 0 && breaks[breaks.length - 1].end === null
+
+                if (isOnLeave) {
+                  return (
+                    <div className="pt-4 border-t">
+                      <div className="rounded-md bg-purple-50 border border-purple-200 px-3 py-2 text-xs font-medium text-purple-800 text-center">
+                        On Approved Leave today
+                      </div>
+                    </div>
+                  )
+                }
+
+                return (
+                  <div className="pt-4 border-t flex flex-wrap gap-2">
+                    {!hasCheckedIn && (
+                      <Button
+                        size="sm"
+                        disabled={pendingCheckIn || attendanceActionLoading !== null}
+                        onClick={() => handleAttendanceAction("check_in", requestCheckIn)}
+                        className="flex-1"
+                      >
+                        {attendanceActionLoading === "check_in" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <LogIn className="h-4 w-4 mr-1.5" />}
+                        {pendingCheckIn ? "Check-In Pending Approval" : "Check In"}
+                      </Button>
+                    )}
+
+                    {hasCheckedIn && !hasCheckedOut && (
+                      <>
+                        {!isOnBreak ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pendingCheckOut || attendanceActionLoading !== null}
+                            onClick={() => handleAttendanceAction("break", takeBreak)}
+                            className="flex-1"
+                          >
+                            {attendanceActionLoading === "break" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Coffee className="h-4 w-4 mr-1.5" />}
+                            Take Break
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={attendanceActionLoading !== null}
+                            onClick={() => handleAttendanceAction("resume", resumeWork)}
+                            className="flex-1 bg-amber-100 text-amber-900 hover:bg-amber-200"
+                          >
+                            {attendanceActionLoading === "resume" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Play className="h-4 w-4 mr-1.5" />}
+                            Resume Work
+                          </Button>
+                        )}
+
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={pendingCheckOut || attendanceActionLoading !== null}
+                          onClick={() => handleAttendanceAction("check_out", requestCheckOut)}
+                          className="flex-1"
+                        >
+                          {attendanceActionLoading === "check_out" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <LogOut className="h-4 w-4 mr-1.5" />}
+                          {pendingCheckOut ? "Check-Out Pending" : "Check Out"}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
             </CardContent>
           </Card>
 
@@ -718,7 +831,7 @@ export default function StaffProfileTab() {
                                   : req.request_type === "salary_advance"
                                   ? "Salary Advance"
                                   : req.request_type === "leave_request"
-                                  ? `Leave Request (${req.leave_type || "Casual"})`
+                                  ? `Leave Request (${req.leave_type || "Casual"})${req.start_date ? ` • ${req.start_date}${req.end_date && req.end_date !== req.start_date ? ` to ${req.end_date}` : ""}` : ""}`
                                   : (req.request_type || "")
                                       .replace(/_/g, " ")
                                       .replace(/\b\w/g, (c: string) => c.toUpperCase())}
@@ -780,7 +893,7 @@ export default function StaffProfileTab() {
                                   : req.request_type === "salary_advance"
                                   ? "Salary Advance"
                                   : req.request_type === "leave_request"
-                                  ? `Leave Request (${req.leave_type || "Casual"})`
+                                  ? `Leave Request (${req.leave_type || "Casual"})${req.start_date ? ` • ${req.start_date}${req.end_date && req.end_date !== req.start_date ? ` to ${req.end_date}` : ""}` : ""}`
                                   : (req.request_type || "")
                                       .replace(/_/g, " ")
                                       .replace(/\b\w/g, (c: string) => c.toUpperCase())}

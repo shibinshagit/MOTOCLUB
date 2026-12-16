@@ -1850,6 +1850,25 @@ async function migrate() {
     await sql`ALTER TABLE sales ADD COLUMN IF NOT EXISTS logistics_staff_id INTEGER;`
     await sql`ALTER TABLE customers ADD COLUMN IF NOT EXISTS linked_supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL;`
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_linked_supplier_id ON customers(linked_supplier_id) WHERE linked_supplier_id IS NOT NULL;`
+    await sql`ALTER TABLE staff_attendance ADD COLUMN IF NOT EXISTS break_minutes INTEGER DEFAULT 0;`
+    await sql`ALTER TABLE staff_attendance ADD COLUMN IF NOT EXISTS breaks JSONB DEFAULT '[]'::jsonb;`
+    await sql`
+      CREATE TABLE IF NOT EXISTS attendance_requests (
+        id SERIAL PRIMARY KEY,
+        company_id INTEGER,
+        device_id INTEGER NOT NULL,
+        staff_id INTEGER NOT NULL,
+        date DATE NOT NULL,
+        request_type VARCHAR(20) NOT NULL CHECK (request_type IN ('check_in', 'check_out')),
+        requested_time TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        approved_time TIMESTAMPTZ,
+        reviewed_by_admin_id INTEGER,
+        reviewed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      )
+    `
+    await sql`CREATE INDEX IF NOT EXISTS idx_attendance_requests_device_status ON attendance_requests (device_id, status, date DESC);`
     await seedAdmin()
   } catch {
     console.error("\n✗ Migration failed. See errors above.")

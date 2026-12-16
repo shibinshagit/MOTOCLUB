@@ -6,6 +6,8 @@ import { ensureSalaryTables } from "./salary-actions"
 import { revalidatePath, unstable_noStore as noStore } from "next/cache"
 import { getDeviceCompanyId } from "@/lib/device-company"
 import { getServerActor } from "@/lib/device-access"
+import { emitNotificationToDevice } from "@/lib/socket-server"
+import type { NotificationItem } from "@/app/actions/notification-actions"
 
 // Submit a staff request (Advance, Credit, Leave)
 export async function createStaffRequest(data: {
@@ -42,6 +44,11 @@ export async function createStaffRequest(data: {
     }
 
     const companyId = data.companyId || session?.companyId || 1
+    let staffName = String(session?.name || "")
+    if (!staffName) {
+      const staffRows = await sql`SELECT name FROM staff WHERE id = ${staffId} LIMIT 1`
+      staffName = staffRows[0]?.name || "Staff"
+    }
 
     const result = await sql`
       INSERT INTO staff_requests (
@@ -54,6 +61,68 @@ export async function createStaffRequest(data: {
       )
       RETURNING id
     `
+
+    try {
+      const label =
+        data.requestType === "leave_request"
+          ? "Leave Request"
+          : data.requestType === "salary_advance"
+            ? "Salary Advance Request"
+            : "Credit Request"
+      const detail =
+        data.requestType === "leave_request"
+          ? `${data.startDate} to ${data.endDate}`
+          : `Amount: ${data.amount}`
+      const title = `New ${label}`
+      const message = `${staffName} submitted a ${label} (${detail})`
+      const dataPayload = {
+        targetRole: "admin",
+        requestType: data.requestType,
+        requestId: result[0].id,
+        staffId,
+      }
+
+      const inserted = await sql`
+        INSERT INTO notifications (
+          device_id, company_id, type, title, message, internal_note, data, status, created_at, created_by_staff_id, created_by_staff_name
+        ) VALUES (
+          ${deviceId},
+          ${companyId},
+          'staff_request',
+          ${title},
+          ${message},
+          ${null},
+          ${JSON.stringify(dataPayload)},
+          'unchecked',
+          NOW(),
+          ${staffId},
+          ${staffName}
+        )
+        RETURNING *
+      `
+
+      if (inserted.length > 0) {
+        const row = inserted[0]
+        const notification: NotificationItem = {
+          id: row.id,
+          device_id: row.device_id,
+          company_id: row.company_id,
+          type: row.type,
+          title: row.title,
+          message: row.message,
+          internal_note: row.internal_note,
+          data: dataPayload,
+          status: row.status,
+          created_at: new Date(row.created_at).toISOString(),
+          read_at: null,
+          created_by_staff_id: row.created_by_staff_id,
+          created_by_staff_name: row.created_by_staff_name,
+        }
+        emitNotificationToDevice(deviceId, notification)
+      }
+    } catch (notifErr) {
+      console.error("Failed to send staff request notification:", notifErr)
+    }
 
     revalidatePath("/staff/dashboard")
     revalidatePath("/dashboard")
@@ -126,6 +195,7 @@ export async function getStaffRequests(params: {
         FROM staff_requests sr
         JOIN staff s ON sr.staff_id = s.id
         WHERE sr.device_id = ${deviceId}
+          AND sr.request_type != 'leave_request'
           AND COALESCE(sr.is_direct, false) = false
         ORDER BY sr.created_at DESC
       `
@@ -186,13 +256,13 @@ export async function updateStaffRequestStatus(
           const dateStr = d.toISOString().split("T")[0]
           await sql`
             INSERT INTO staff_attendance (
-              company_id, device_id, staff_id, date, status, notes
+              company_id, device_id, staff_id, date, status, remarks
             )
             VALUES (
               ${req.company_id}, ${req.device_id}, ${req.staff_id}, ${dateStr}, 'Leave', ${req.reason || 'Leave Approved'}
             )
             ON CONFLICT (staff_id, date) DO UPDATE
-            SET status = 'Leave', notes = EXCLUDED.notes
+            SET status = 'Leave', remarks = EXCLUDED.remarks
           `
         }
       } catch (attErr) {
