@@ -44,6 +44,7 @@ import { JobCardModal } from "@/components/shared/job-card/job-card-modal"
 import { StaffCustomerTab } from "./customers/staff-customer-tab"
 import { StaffSalesChart } from "./staff-sales-chart"
 import StaffProfileTab from "./staff-profile-tab"
+import AttendanceSessionModals from "@/components/attendance/attendance-session-modals"
 import StaffLeadsTab from "./leads/staff-leads-tab"
 import TrendingInlineView from "@/components/products/trending-inline-view"
 import HomeView from "@/components/dashboard/home-view"
@@ -85,6 +86,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
     }
   }, [isMediaManager, activeTab])
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false)
   const [isJobCardModalOpen, setIsJobCardModalOpen] = useState(false)
   const [selectedCustomerForJobCard, setSelectedCustomerForJobCard] = useState<any>(null)
   const [chartSummary, setChartSummary] = useState({ sales: 0, orders: 0 })
@@ -480,7 +482,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
               </span>
             </div>
           </div>
-          <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleLogout}>
+          <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setLogoutModalOpen(true)}>
             <LogOut className="mr-3 h-5 w-5" />
             Logout
           </Button>
@@ -543,7 +545,7 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
                   </span>
                 </div>
               </div>
-              <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={handleLogout}>
+              <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setLogoutModalOpen(true)}>
                 <LogOut className="mr-3 h-5 w-5" />
                 Logout
               </Button>
@@ -761,6 +763,11 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
         }}
         initialCustomer={selectedCustomerForJobCard}
         canCreateProducts={false}
+      />
+      <AttendanceSessionModals
+        logoutOpen={logoutModalOpen}
+        onLogoutOpenChange={setLogoutModalOpen}
+        onConfirmLogout={handleLogout}
       />
     </div>
   )

@@ -527,7 +527,7 @@ export async function requestCheckIn() {
       deviceId: session.deviceId,
       companyId: session.companyId || null,
       staffId: session.staffId,
-      staffName: session.name || "Staff",
+      staffName: String(session.name || "Staff"),
       requestType: "check_in",
       requestedTime: now,
     })
@@ -689,7 +689,7 @@ export async function requestCheckOut() {
       deviceId: session.deviceId,
       companyId: session.companyId || null,
       staffId: session.staffId,
-      staffName: session.name || "Staff",
+      staffName: String(session.name || "Staff"),
       requestType: "check_out",
       requestedTime: now,
     })

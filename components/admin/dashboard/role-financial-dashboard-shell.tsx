@@ -5,6 +5,7 @@ import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { Power, Home, LayoutDashboard, Users, Menu, X, UserCircle } from "lucide-react"
 import StaffProfileTab from "@/components/staff/staff-profile-tab"
+import AttendanceSessionModals from "@/components/attendance/attendance-session-modals"
 import { Button } from "@/components/ui/button"
 import { BrandLogo } from "@/components/brand-logo"
 import GlobalDateFilter from "@/components/dashboard/global-date-filter"
@@ -35,6 +36,7 @@ export default function RoleFinancialDashboardShell({
   const displayStaffName = activeStaff?.name || staffName
   const [activeTab, setActiveTab] = useState<AnalyticsTab>("home")
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false)
   const router = useRouter()
   const dispatch = useAppDispatch()
   const device = useAppSelector(selectDevice)
@@ -158,7 +160,7 @@ export default function RoleFinancialDashboardShell({
               </Button>
               <Button
                 variant="ghost"
-                onClick={handleLogout}
+                onClick={() => setLogoutModalOpen(true)}
                 className="w-full justify-start gap-3 text-red-600 hover:bg-red-50 hover:text-red-700 font-medium"
               >
                 <Power className="h-5 w-5" />
@@ -215,7 +217,7 @@ export default function RoleFinancialDashboardShell({
                   </Button>
                   <Button
                     variant="ghost"
-                    onClick={() => { setIsMobileMenuOpen(false); handleLogout() }}
+                    onClick={() => { setIsMobileMenuOpen(false); setLogoutModalOpen(true) }}
                     className="w-full justify-start gap-3 text-red-600 hover:bg-red-50 hover:text-red-700 font-medium"
                   >
                     <Power className="h-5 w-5" />
@@ -264,6 +266,11 @@ export default function RoleFinancialDashboardShell({
           />
         </main>
       )}
+      <AttendanceSessionModals
+        logoutOpen={logoutModalOpen}
+        onLogoutOpenChange={setLogoutModalOpen}
+        onConfirmLogout={handleLogout}
+      />
     </div>
   )
 }

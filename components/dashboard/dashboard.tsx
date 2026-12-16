@@ -62,6 +62,7 @@ import GlobalDateFilter from "./global-date-filter"
 import StaffAuthModal from "../staff/staff-auth-modal"
 import ProductsToPurchaseTab from "@/components/purchase-manager/products-to-purchase-tab"
 import StaffProfileTab from "@/components/staff/staff-profile-tab"
+import AttendanceSessionModals from "@/components/attendance/attendance-session-modals"
 import { BrandLogo } from "@/components/brand-logo"
 import { useStaffRestrictions } from "@/hooks/use-staff-restrictions"
 import { type StaffPageId } from "@/lib/staff-restrictions"
@@ -638,6 +639,7 @@ export function Dashboard({
     handleTabChange("trending")
   }, [handleTabChange])
 
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false)
   const handleLogout = useCallback(async () => {
     try {
       // Clear Redux store first
@@ -936,7 +938,7 @@ export function Dashboard({
               </Button>
             )}
             <Button
-              onClick={handleLogout}
+              onClick={() => (activeStaff ? setLogoutModalOpen(true) : handleLogout())}
               variant="ghost"
               size="sm"
               className="h-9 w-9 rounded-full p-0 hover:bg-red-50 text-red-600 hover:text-red-700"
@@ -1085,7 +1087,7 @@ export function Dashboard({
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
-                  onClick={handleLogout}
+                  onClick={() => (activeStaff ? setLogoutModalOpen(true) : handleLogout())}
                   className="cursor-pointer text-red-600 hover:bg-red-50 font-medium border-t border-slate-100 mt-1"
                 >
                   <Power className="mr-2 h-4 w-4" />
@@ -1132,6 +1134,13 @@ export function Dashboard({
                       Staff Logout
                     </Button>
                   ) : null}
+      {activeStaff && (
+        <AttendanceSessionModals
+          logoutOpen={logoutModalOpen}
+          onLogoutOpenChange={setLogoutModalOpen}
+          onConfirmLogout={handleLogout}
+        />
+      )}
                 </div>
               </div>
             </div> 
@@ -1352,6 +1361,13 @@ export function Dashboard({
           onLogout={handleLogout}
         />
       ) : null}
+      {activeStaff && (
+        <AttendanceSessionModals
+          logoutOpen={logoutModalOpen}
+          onLogoutOpenChange={setLogoutModalOpen}
+          onConfirmLogout={handleLogout}
+        />
+      )}
     </div>
   )
 }
