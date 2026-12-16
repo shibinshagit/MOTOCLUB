@@ -482,8 +482,15 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
             batch_number: "AUTO_GENERATE"
           }]
         } else {
+          const hasDeviceStock = (product as any).device_stock !== undefined && (product as any).device_stock !== null
+          const singleVariantDeviceStock = initialVariants.length === 1
+            ? (hasDeviceStock ? (Number((product as any).device_stock) || 0) : (Number(product.stock) || 0))
+            : null
           initialVariants = initialVariants.map((v: any) => ({
             ...v,
+            stock: singleVariantDeviceStock !== null
+              ? singleVariantDeviceStock
+              : (v.stock !== undefined && v.stock !== null ? Number(v.stock) : 0),
             wholesale_price: v.wholesale_price ?? v.cost_price ?? product.wholesale_price ?? 0,
             price: v.msp !== undefined && v.msp !== null && Number(v.msp) > 0 ? Number(v.msp) : (Number(v.price) || Number(product.msp) || 0),
             msp: v.msp !== undefined && v.msp !== null ? Number(v.msp) : (Number(v.price) || Number(product.msp) || 0),
@@ -1525,7 +1532,6 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
                           <FieldLabel>Opening Stock <span className="text-slate-400 font-normal ml-1">(Optional)</span></FieldLabel>
                           <Input
                             type="number"
-                            min="0"
                             value={v.stock !== undefined ? v.stock : ""}
                             onChange={(e) => {
                               const newVariants = [...variants]
