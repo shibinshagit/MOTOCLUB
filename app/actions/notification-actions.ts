@@ -59,7 +59,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -74,7 +74,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -88,7 +88,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -104,7 +104,7 @@ export async function getNotifications(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
         )
     `
     const unreadCount = Number(unreadCountResult[0]?.count || 0)
@@ -167,7 +167,7 @@ export async function getUnreadNotificationCount(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
         )
     `
     return { success: true, count: Number(result[0]?.count || 0) }
@@ -241,7 +241,7 @@ export async function markAllNotificationsAsChecked(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
         )
     `
     return { success: true, unreadCount: 0 }

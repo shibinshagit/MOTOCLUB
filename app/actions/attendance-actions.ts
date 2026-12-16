@@ -813,6 +813,44 @@ export async function approveAttendanceRequest(requestId: number, adminDeviceId:
   }
 }
 
+export interface LeaveRequestItem {
+  id: number
+  staff_id: number
+  device_id: number
+  staff_name: string
+  staff_role: string
+  leave_type: string | null
+  start_date: string
+  end_date: string
+  reason: string
+  status: string
+  created_at: string
+}
+
+export async function getPendingLeaveRequests(deviceId: number) {
+  try {
+    noStore()
+    const rows = await sql`
+      SELECT
+        sr.id, sr.staff_id, sr.device_id,
+        s.name as staff_name, s.role as staff_role,
+        sr.leave_type, sr.start_date::text as start_date, sr.end_date::text as end_date,
+        sr.reason, sr.status, sr.created_at::text as created_at
+      FROM staff_requests sr
+      JOIN staff s ON sr.staff_id = s.id
+      WHERE sr.device_id = ${deviceId}
+        AND sr.request_type = 'leave_request'
+        AND sr.status = 'Pending'
+        AND COALESCE(sr.is_direct, false) = false
+      ORDER BY sr.created_at DESC
+    `
+    return { success: true, data: rows as LeaveRequestItem[] }
+  } catch (error: any) {
+    console.error("Fetch pending leave requests error:", error)
+    return { success: false, data: [] as LeaveRequestItem[], message: error?.message || "Failed to fetch leave requests" }
+  }
+}
+
 export async function rejectAttendanceRequest(requestId: number, adminDeviceId: number) {
   try {
     await sql`

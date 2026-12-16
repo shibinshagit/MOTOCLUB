@@ -36,11 +36,14 @@ import {
   updateAttendanceStatus,
   getStaffAttendanceHistory,
   getPendingAttendanceRequests,
+  getPendingLeaveRequests,
   approveAttendanceRequest,
   rejectAttendanceRequest,
   AttendanceRecord,
   AttendanceRequest,
+  LeaveRequestItem,
 } from "@/app/actions/attendance-actions"
+import { updateStaffRequestStatus } from "@/app/actions/staff-request-actions"
 import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText, Check, X, RefreshCw } from "lucide-react"
 
 export default function AttendanceTab() {
@@ -126,6 +129,7 @@ export default function AttendanceTab() {
   // Sub-tab state: 'attendance' | 'requests'
   const [activeSubTab, setActiveSubTab] = useState<"attendance" | "requests">("attendance")
   const [pendingRequests, setPendingRequests] = useState<AttendanceRequest[]>([])
+  const [pendingLeaveRequests, setPendingLeaveRequests] = useState<LeaveRequestItem[]>([])
   const [isLoadingRequests, setIsLoadingRequests] = useState(false)
   const [requestTimeEdits, setRequestTimeEdits] = useState<Record<number, string>>({})
   const [processingRequestId, setProcessingRequestId] = useState<number | null>(null)
@@ -248,16 +252,41 @@ export default function AttendanceTab() {
   const fetchPendingRequests = async () => {
     if (!device?.id) return
     setIsLoadingRequests(true)
-    const res = await getPendingAttendanceRequests(device.id)
-    if (res.success && res.data) {
-      setPendingRequests(res.data)
+    const [attRes, leaveRes] = await Promise.all([
+      getPendingAttendanceRequests(device.id),
+      getPendingLeaveRequests(device.id),
+    ])
+    if (attRes.success && attRes.data) {
+      setPendingRequests(attRes.data)
       const initialEdits: Record<number, string> = {}
-      res.data.forEach((r) => {
+      attRes.data.forEach((r) => {
         initialEdits[r.id] = toISTDateTimeLocal(r.requested_time)
       })
       setRequestTimeEdits(initialEdits)
     }
+    if (leaveRes.success && leaveRes.data) {
+      setPendingLeaveRequests(leaveRes.data)
+    }
     setIsLoadingRequests(false)
+  }
+
+  const handleApproveLeave = async (reqId: number) => {
+    setProcessingRequestId(reqId)
+    const res = await updateStaffRequestStatus(reqId, "Approved")
+    if (res.success) {
+      await fetchPendingRequests()
+      await fetchAttendance()
+    }
+    setProcessingRequestId(null)
+  }
+
+  const handleRejectLeave = async (reqId: number) => {
+    setProcessingRequestId(reqId)
+    const res = await updateStaffRequestStatus(reqId, "Rejected", "Rejected from Attendance")
+    if (res.success) {
+      await fetchPendingRequests()
+    }
+    setProcessingRequestId(null)
   }
 
   const handleApproveRequest = async (reqId: number) => {
@@ -466,9 +495,9 @@ export default function AttendanceTab() {
               }`}
             >
               Pending Requests
-              {pendingRequests.length > 0 && (
+              {pendingRequests.length + pendingLeaveRequests.length > 0 && (
                 <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold leading-none text-white bg-rose-600 rounded-full">
-                  {pendingRequests.length}
+                  {pendingRequests.length + pendingLeaveRequests.length}
                 </span>
               )}
             </button>
@@ -561,6 +590,7 @@ export default function AttendanceTab() {
       </div>
 
       {activeSubTab === "requests" ? (
+        <>
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Pending Check-In / Check-Out Requests</CardTitle>
@@ -638,6 +668,71 @@ export default function AttendanceTab() {
             )}
           </CardContent>
         </Card>
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-lg">Pending Leave Requests</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoadingRequests ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /></div>
+            ) : pendingLeaveRequests.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">No pending leave requests.</div>
+            ) : (
+              <div className="rounded-md border overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-gray-700 uppercase bg-gray-50">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Staff Name</th>
+                      <th className="px-4 py-3 font-medium">Role</th>
+                      <th className="px-4 py-3 font-medium">Leave Dates</th>
+                      <th className="px-4 py-3 font-medium">Reason</th>
+                      <th className="px-4 py-3 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {pendingLeaveRequests.map((req) => (
+                      <tr key={req.id} className="hover:bg-gray-50">
+                        <td className="px-4 py-3 font-medium">{req.staff_name}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${getRoleBadge(req.staff_role).className}`}>
+                            {getRoleBadge(req.staff_role).label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {formatDate(req.start_date)} — {formatDate(req.end_date)}
+                        </td>
+                        <td className="px-4 py-3 max-w-[240px] truncate text-gray-600">{req.reason}</td>
+                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            disabled={processingRequestId === req.id}
+                            onClick={() => handleApproveLeave(req.id)}
+                            className="h-8 bg-emerald-600 hover:bg-emerald-700"
+                          >
+                            {processingRequestId === req.id ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Check className="h-3.5 w-3.5 mr-1" />}
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={processingRequestId === req.id}
+                            onClick={() => handleRejectLeave(req.id)}
+                            className="h-8 text-rose-600 border-rose-200 hover:bg-rose-50"
+                          >
+                            <X className="h-3.5 w-3.5 mr-1" />
+                            Reject
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        </>
       ) : (
       <>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 print:hidden">
