@@ -301,15 +301,6 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
             <Store className="mr-3 h-5 w-5" />
             Platforms
           </Button>
-
-          <Button
-            variant={activeTab === "profile" ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => { setActiveTab("profile"); setIsMobileMenuOpen(false) }}
-          >
-            <UserCircle className="mr-3 h-5 w-5 text-blue-600" />
-            My Profile
-          </Button>
         </nav>
       )
     }
@@ -364,15 +355,6 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
         >
           <Package className="mr-3 h-5 w-5" />
           Inventory
-        </Button>
-
-        <Button
-          variant={activeTab === "profile" ? "secondary" : "ghost"}
-          className="w-full justify-start"
-          onClick={() => { setActiveTab("profile"); setIsMobileMenuOpen(false) }}
-        >
-          <UserCircle className="mr-3 h-5 w-5 text-blue-600" />
-          My Profile
         </Button>
       </nav>
     )
@@ -470,18 +452,22 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
           </div>
           <NavigationMenu />
         </div>
-        <div className="mt-auto flex-shrink-0 border-t border-gray-200 p-4">
-          <div className="flex items-center gap-3 mb-4 px-2">
+        <div className="mt-auto flex-shrink-0 border-t border-gray-200 p-4 space-y-1">
+          <Button
+            variant={activeTab === "profile" ? "secondary" : "ghost"}
+            onClick={() => { setActiveTab("profile"); setIsMobileMenuOpen(false) }}
+            className="w-full justify-start gap-3 h-auto py-2 px-2"
+          >
             <UserCircle className="h-8 w-8 text-slate-400 flex-shrink-0" />
-            <div className="flex flex-col min-w-0 overflow-hidden">
-              <span className="text-sm font-medium text-slate-800 truncate" title={userName || "Staff"}>
+            <div className="flex flex-col items-start text-left min-w-0 overflow-hidden">
+              <span className="text-sm font-medium text-slate-800 truncate max-w-[160px]" title={userName || "Staff"}>
                 {userName || "Staff"}
               </span>
-              <span className="text-xs text-slate-500 truncate">
+              <span className="text-xs text-slate-500 truncate max-w-[160px]">
                 {activeStaff?.position || (activeStaff?.role === "media_manager" ? "Media Manager" : activeStaff?.role ? activeStaff.role.charAt(0).toUpperCase() + activeStaff.role.slice(1) : "Staff")}
               </span>
             </div>
-          </div>
+          </Button>
           <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setLogoutModalOpen(true)}>
             <LogOut className="mr-3 h-5 w-5" />
             Logout
@@ -533,18 +519,22 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
               </div>
               <NavigationMenu />
             </div>
-            <div className="mt-auto flex-shrink-0 border-t border-gray-200 p-4">
-              <div className="flex items-center gap-3 mb-4 px-2">
+            <div className="mt-auto flex-shrink-0 border-t border-gray-200 p-4 space-y-1">
+              <Button
+                variant={activeTab === "profile" ? "secondary" : "ghost"}
+                onClick={() => { setActiveTab("profile"); setIsMobileMenuOpen(false) }}
+                className="w-full justify-start gap-3 h-auto py-2 px-2"
+              >
                 <UserCircle className="h-8 w-8 text-slate-400 flex-shrink-0" />
-                <div className="flex flex-col min-w-0 overflow-hidden">
-                  <span className="text-sm font-medium text-slate-800 truncate" title={userName || "Staff"}>
+                <div className="flex flex-col items-start text-left min-w-0 overflow-hidden">
+                  <span className="text-sm font-medium text-slate-800 truncate max-w-[160px]" title={userName || "Staff"}>
                     {userName || "Staff"}
                   </span>
-                  <span className="text-xs text-slate-500 truncate">
+                  <span className="text-xs text-slate-500 truncate max-w-[160px]">
                     {activeStaff?.position || (activeStaff?.role === "media_manager" ? "Media Manager" : activeStaff?.role ? activeStaff.role.charAt(0).toUpperCase() + activeStaff.role.slice(1) : "Staff")}
                   </span>
                 </div>
-              </div>
+              </Button>
               <Button variant="ghost" className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setLogoutModalOpen(true)}>
                 <LogOut className="mr-3 h-5 w-5" />
                 Logout
