@@ -201,6 +201,27 @@ export default function RoleFinancialDashboardShell({
                     Staff Performance
                   </Button>
                 </nav>
+                <div className="p-3 border-t border-border space-y-1">
+                  <Button
+                    variant={activeTab === "profile" ? "secondary" : "ghost"}
+                    onClick={() => { setActiveTab("profile"); setIsMobileMenuOpen(false) }}
+                    className="w-full justify-start gap-3 h-auto py-2"
+                  >
+                    <UserCircle className="h-6 w-6 shrink-0 text-muted-foreground" />
+                    <div className="flex flex-col items-start text-left min-w-0">
+                      <span className="text-sm font-medium truncate max-w-[160px]">{displayStaffName}</span>
+                      <span className="text-xs text-muted-foreground">{roleLabel}</span>
+                    </div>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => { setIsMobileMenuOpen(false); handleLogout() }}
+                    className="w-full justify-start gap-3 text-red-600 hover:bg-red-50 hover:text-red-700 font-medium"
+                  >
+                    <Power className="h-5 w-5" />
+                    <span>Logout</span>
+                  </Button>
+                </div>
               </aside>
             </div>
           )}
