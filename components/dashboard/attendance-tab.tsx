@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { useAppSelector } from "@/store/hooks"
 import { selectDevice } from "@/store/slices/deviceSlice"
 import { selectActiveStaff } from "@/store/slices/staffSlice"
@@ -41,7 +41,7 @@ import {
   AttendanceRecord,
   AttendanceRequest,
 } from "@/app/actions/attendance-actions"
-import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText, Check, X } from "lucide-react"
+import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText, Check, X, RefreshCw } from "lucide-react"
 
 export default function AttendanceTab() {
   const device = useAppSelector(selectDevice)
@@ -148,13 +148,21 @@ export default function AttendanceTab() {
   const [isLoadingDetail, setIsLoadingDetail] = useState(false)
   const [detailMonth, setDetailMonth] = useState(new Date().getMonth())
   const [detailYear, setDetailYear] = useState(new Date().getFullYear())
+  const detailCacheRef = useRef<Record<string, AttendanceRecord[]>>({})
 
-  const fetchStaffDetail = async (staffId: number, month: number, year: number) => {
+  const fetchStaffDetail = async (staffId: number, month: number, year: number, forceRefresh = false) => {
+    const cacheKey = `${staffId}-${year}-${month}`
+    if (!forceRefresh && detailCacheRef.current[cacheKey]) {
+      setDetailRecords(detailCacheRef.current[cacheKey])
+      setIsLoadingDetail(false)
+      return
+    }
     setIsLoadingDetail(true)
     const start = getLocalDateString(new Date(year, month, 1))
     const end = getLocalDateString(new Date(year, month + 1, 0))
     const res = await getStaffAttendanceHistory(staffId, start, end)
     if (res.success && res.data) {
+      detailCacheRef.current[cacheKey] = res.data
       setDetailRecords(res.data)
     } else {
       setDetailRecords([])
@@ -328,7 +336,7 @@ export default function AttendanceTab() {
       setEditModalOpen(false)
       fetchAttendance()
       if (detailModalOpen && detailStaff) {
-        fetchStaffDetail(detailStaff.staff_id, detailMonth, detailYear)
+        fetchStaffDetail(detailStaff.staff_id, detailMonth, detailYear, true)
       }
     } else {
       setEditError(res.message || "Failed to update attendance")
@@ -445,7 +453,7 @@ export default function AttendanceTab() {
   return (
     <div className="space-y-6 print:m-0 print:p-0">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-start gap-2">
           <h2 className="text-2xl font-semibold text-gray-900">Attendance Management</h2>
           <div className="inline-flex rounded-lg border bg-gray-100 p-1">
             <button
@@ -540,8 +548,8 @@ export default function AttendanceTab() {
             </div>
           )}
           
-          <Button onClick={fetchAttendance} variant="outline" size="icon">
-            <Search className="h-4 w-4" />
+          <Button onClick={fetchAttendance} variant="outline" size="icon" title="Refresh">
+            <RefreshCw className="h-4 w-4" />
           </Button>
           <Button variant="outline" onClick={exportToExcel}>
             <Download className="mr-2 h-4 w-4" /> Export CSV
@@ -711,7 +719,6 @@ export default function AttendanceTab() {
                     <th className="px-4 py-3 font-medium">Check Out</th>
                     <th className="px-4 py-3 font-medium">Break Time</th>
                     <th className="px-4 py-3 font-medium">Working Hrs</th>
-                    <th className="px-4 py-3 font-medium">Remarks / Daily Note</th>
                     <th className="px-4 py-3 font-medium text-right print:hidden">Actions</th>
                   </tr>
                 </thead>
@@ -751,21 +758,6 @@ export default function AttendanceTab() {
                       <td className="px-4 py-3">{formatTime(record.check_out)}</td>
                       <td className="px-4 py-3">{formatHours(record.break_minutes || 0)}</td>
                       <td className="px-4 py-3">{formatHours(record.working_minutes)}</td>
-                      <td className="px-4 py-3 text-sm">
-                        {record.remarks ? (
-                          <button
-                            type="button"
-                            onClick={() => handleEditClick(record)}
-                            className="flex items-center gap-1.5 text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-md text-xs font-medium max-w-[200px] text-left transition-colors shadow-2xs group"
-                            title="Click to view or edit full daily note"
-                          >
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-amber-600 group-hover:scale-110 transition-transform" />
-                            <span className="truncate">{record.remarks}</span>
-                          </button>
-                        ) : (
-                          <span className="text-gray-400 font-mono">-</span>
-                        )}
-                      </td>
                       <td className="px-4 py-3 text-right print:hidden" onClick={(e) => e.stopPropagation()}>
                         <Button variant="ghost" size="sm" onClick={() => handleEditClick(record)} title="Edit Attendance or Note">
                           <Edit2 className="h-4 w-4" />
@@ -913,18 +905,20 @@ export default function AttendanceTab() {
                     <th className="px-3 py-2 font-medium">Check Out</th>
                     <th className="px-3 py-2 font-medium">Break</th>
                     <th className="px-3 py-2 font-medium">Working Hrs</th>
-                    <th className="px-3 py-2 font-medium">Remarks</th>
                     <th className="px-3 py-2 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {Array.from({ length: new Date(detailYear, detailMonth + 1, 0).getDate() }, (_, idx) => {
+                  {(() => {
+                    const recordByDate = new Map<string, AttendanceRecord>()
+                    for (const r of detailRecords) {
+                      const d = typeof r.date === "string" ? r.date.split("T")[0] : new Date(r.date).toISOString().split("T")[0]
+                      recordByDate.set(d, r)
+                    }
+                    return Array.from({ length: new Date(detailYear, detailMonth + 1, 0).getDate() }, (_, idx) => {
                     const day = idx + 1
                     const dateStr = `${detailYear}-${String(detailMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-                    const rec = detailRecords.find((r) => {
-                      const d = typeof r.date === "string" ? r.date.split("T")[0] : new Date(r.date).toISOString().split("T")[0]
-                      return d === dateStr
-                    })
+                    const rec = recordByDate.get(dateStr)
                     const dayRecord: AttendanceRecord = rec || {
                       id: 0,
                       company_id: detailStaff?.company_id || null,
@@ -964,7 +958,6 @@ export default function AttendanceTab() {
                         <td className="px-3 py-2">{formatTime(dayRecord.check_out)}</td>
                         <td className="px-3 py-2">{formatHours(dayRecord.break_minutes || 0)}</td>
                         <td className="px-3 py-2">{formatHours(dayRecord.working_minutes)}</td>
-                        <td className="px-3 py-2 max-w-[160px] truncate text-gray-600">{dayRecord.remarks || "-"}</td>
                         <td className="px-3 py-2 text-right">
                           <Button variant="ghost" size="sm" onClick={() => handleEditClick(dayRecord)} title="Edit Day">
                             <Edit2 className="h-3.5 w-3.5" />
@@ -972,7 +965,8 @@ export default function AttendanceTab() {
                         </td>
                       </tr>
                     )
-                  })}
+                  })
+                  })()}
                 </tbody>
               </table>
             </div>
