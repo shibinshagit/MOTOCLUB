@@ -336,11 +336,11 @@ export async function updateAttendanceStatus(
       await sql`
         UPDATE staff_attendance
         SET 
-          check_in = ${updateData.check_in !== undefined ? (updateData.check_in ? sql`${updateData.check_in}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null) : sql`check_in`},
-          check_out = ${updateData.check_out !== undefined ? (updateData.check_out ? sql`${updateData.check_out}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null) : sql`check_out`},
-          break_minutes = ${updateData.break_minutes !== undefined ? breakMins : sql`break_minutes`},
-          status = ${updateData.status !== undefined ? updateData.status : sql`status`},
-          remarks = ${updateData.remarks !== undefined ? updateData.remarks : sql`remarks`},
+          check_in = CASE WHEN ${updateData.check_in !== undefined} THEN NULLIF(${updateData.check_in || ''}, '')::timestamptz AT TIME ZONE 'Asia/Kolkata' ELSE check_in END,
+          check_out = CASE WHEN ${updateData.check_out !== undefined} THEN NULLIF(${updateData.check_out || ''}, '')::timestamptz AT TIME ZONE 'Asia/Kolkata' ELSE check_out END,
+          break_minutes = CASE WHEN ${updateData.break_minutes !== undefined} THEN ${breakMins} ELSE break_minutes END,
+          status = CASE WHEN ${updateData.status !== undefined} THEN ${updateData.status ?? null} ELSE status END,
+          remarks = CASE WHEN ${updateData.remarks !== undefined} THEN ${updateData.remarks ?? null} ELSE remarks END,
           working_minutes = ${workingMinutes},
           marked_by_admin_id = ${deviceId},
           updated_at = CURRENT_TIMESTAMP
@@ -361,8 +361,8 @@ export async function updateAttendanceStatus(
           company_id, device_id, staff_id, date, check_in, check_out, working_minutes, break_minutes, status, remarks, marked_by_admin_id
         ) VALUES (
           ${companyId}, ${deviceId}, ${staffId}, ${date}, 
-          ${updateData.check_in ? sql`${updateData.check_in}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null},
-          ${updateData.check_out ? sql`${updateData.check_out}::timestamptz AT TIME ZONE 'Asia/Kolkata'` : null}, 
+          NULLIF(${updateData.check_in || ''}, '')::timestamptz AT TIME ZONE 'Asia/Kolkata',
+          NULLIF(${updateData.check_out || ''}, '')::timestamptz AT TIME ZONE 'Asia/Kolkata', 
           ${workingMinutes}, ${breakMins}, ${updateData.status || 'Present'}, ${updateData.remarks || null}, ${deviceId}
         )
       `
