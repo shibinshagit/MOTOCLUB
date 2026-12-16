@@ -61,6 +61,18 @@ export default function AttendanceSessionModals({
     }
   }, [])
 
+  useEffect(() => {
+    if (!logoutOpen) return
+    const refreshToday = async () => {
+      const now = new Date()
+      const res = await getMyAttendance(now.getMonth() + 1, now.getFullYear())
+      if (res.success) {
+        setTodayRecord(res.today || null)
+      }
+    }
+    refreshToday()
+  }, [logoutOpen])
+
   const handleCheckInNow = async () => {
     setIsCheckingIn(true)
     const res = await requestCheckIn()
@@ -147,19 +159,21 @@ export default function AttendanceSessionModals({
             >
               Cancel
             </Button>
-            <Button
-              variant="secondary"
-              onClick={handleCheckOutAndLogout}
-              disabled={isLoggingOut}
-              className="bg-amber-100 text-amber-900 hover:bg-amber-200"
-            >
-              {isLoggingOut ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <LogOut className="h-4 w-4 mr-2" />
-              )}
-              Check Out &amp; Logout
-            </Button>
+            {Boolean(todayRecord?.check_in) && !todayRecord?.check_out && (
+              <Button
+                variant="secondary"
+                onClick={handleCheckOutAndLogout}
+                disabled={isLoggingOut}
+                className="bg-amber-100 text-amber-900 hover:bg-amber-200"
+              >
+                {isLoggingOut ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                ) : (
+                  <LogOut className="h-4 w-4 mr-2" />
+                )}
+                Check Out &amp; Logout
+              </Button>
+            )}
             <Button
               variant="destructive"
               onClick={handleLogoutOnly}

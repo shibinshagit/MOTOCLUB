@@ -937,16 +937,6 @@ export function Dashboard({
                 <span className="hidden md:inline">Accounting</span>
               </Button>
             )}
-            <Button
-              onClick={() => (activeStaff ? setLogoutModalOpen(true) : handleLogout())}
-              variant="ghost"
-              size="sm"
-              className="h-9 w-9 rounded-full p-0 hover:bg-red-50 text-red-600 hover:text-red-700"
-              title="Logout"
-            >
-              <Power className="h-4 w-4" />
-            </Button>
-
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -966,21 +956,6 @@ export function Dashboard({
                 <DropdownMenuSeparator className="bg-gray-200" />
                 {activeStaff ? (
                   <>
-                    <div className="px-2 py-2">
-                      <p className="text-sm font-medium text-gray-900">{activeStaff.name}</p>
-                      <p className="text-xs text-gray-500">
-                        {activeStaff.role === "admin"
-                          ? "Admin role"
-                          : activeStaff.role === "purchase_manager"
-                            ? "Purchase Manager role"
-                            : activeStaff.role === "partner"
-                              ? "Partner role"
-                              : activeStaff.role === "logistics"
-                                ? "Logistics role"
-                                : "Normal staff role"}
-                      </p>
-                    </div>
-                    <DropdownMenuSeparator className="bg-gray-200" />
                     <DropdownMenuItem
                       onClick={() => {
                         setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
@@ -989,10 +964,23 @@ export function Dashboard({
                         url.searchParams.set("tab", "profile")
                         window.history.pushState({}, "", url.toString())
                       }}
-                      className="cursor-pointer text-slate-700 hover:bg-slate-100 font-medium"
+                      className="cursor-pointer py-2"
                     >
-                      <User className="mr-2 h-4 w-4 text-blue-600" />
-                      My Profile
+                      <User className="mr-2.5 h-5 w-5 text-blue-600 shrink-0" />
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium text-gray-900">{activeStaff.name}</span>
+                        <span className="text-xs text-gray-500">
+                          {activeStaff.role === "admin"
+                            ? "Admin role"
+                            : activeStaff.role === "purchase_manager"
+                              ? "Purchase Manager role"
+                              : activeStaff.role === "partner"
+                                ? "Partner role"
+                                : activeStaff.role === "logistics"
+                                  ? "Logistics role"
+                                  : "Normal staff role"}
+                        </span>
+                      </div>
                     </DropdownMenuItem>
                     {!["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) && (
                       <DropdownMenuItem
@@ -1007,6 +995,14 @@ export function Dashboard({
                 ) : (
                   <div className="px-2 py-2 text-sm text-amber-600">No staff authenticated</div>
                 )}
+                <DropdownMenuSeparator className="bg-gray-200" />
+                <DropdownMenuItem
+                  onClick={() => (activeStaff ? setLogoutModalOpen(true) : handleLogout())}
+                  className="cursor-pointer text-red-600 hover:bg-red-50 font-medium"
+                >
+                  <Power className="mr-2 h-4 w-4" />
+                  Logout
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -1060,21 +1056,6 @@ export function Dashboard({
                   >
                     <Landmark className="mr-2 h-4 w-4 text-emerald-700" />
                     Accounting
-                  </DropdownMenuItem>
-                )}
-                {activeStaff && (
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
-                      setActiveTab("profile")
-                      const url = new URL(window.location.href)
-                      url.searchParams.set("tab", "profile")
-                      window.history.pushState({}, "", url.toString())
-                    }}
-                    className="cursor-pointer text-slate-700 hover:bg-slate-100 font-medium"
-                  >
-                    <User className="mr-2 h-4 w-4 text-blue-600" />
-                    My Profile
                   </DropdownMenuItem>
                 )}
                 {activeStaff && !["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) && (
