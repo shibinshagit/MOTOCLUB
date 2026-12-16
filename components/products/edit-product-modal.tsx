@@ -1532,7 +1532,6 @@ export default function EditProductModal({ isOpen, onClose, onSuccess, product, 
                           <FieldLabel>Opening Stock <span className="text-slate-400 font-normal ml-1">(Optional)</span></FieldLabel>
                           <Input
                             type="number"
-                            min="0"
                             value={v.stock !== undefined ? v.stock : ""}
                             onChange={(e) => {
                               const newVariants = [...variants]
