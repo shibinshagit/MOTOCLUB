@@ -12,7 +12,7 @@ export default async function AnalyticsDashboardPage() {
   return (
     <RoleFinancialDashboardShell
       deviceId={session.deviceId}
-      staffName={session.staffName || "Analytics"}
+      staffName={session.name || session.staffName || "Analytics"}
       roleLabel="Analytics"
       enableSidebar
     />

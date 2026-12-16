@@ -3,7 +3,8 @@
 import { useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { Power, Home, LayoutDashboard, Users, Menu, X } from "lucide-react"
+import { Power, Home, LayoutDashboard, Users, Menu, X, UserCircle } from "lucide-react"
+import StaffProfileTab from "@/components/staff/staff-profile-tab"
 import { Button } from "@/components/ui/button"
 import { BrandLogo } from "@/components/brand-logo"
 import GlobalDateFilter from "@/components/dashboard/global-date-filter"
@@ -12,7 +13,7 @@ import AdminDashboardView from "@/components/admin/dashboard/admin-dashboard-vie
 import { logout } from "@/app/actions/auth-actions"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
 import { clearDeviceData, selectCompany, selectDevice } from "@/store/slices/deviceSlice"
-import { clearStaff } from "@/store/slices/staffSlice"
+import { clearStaff, selectActiveStaff } from "@/store/slices/staffSlice"
 
 interface RoleFinancialDashboardShellProps {
   deviceId: number
@@ -21,14 +22,17 @@ interface RoleFinancialDashboardShellProps {
   enableSidebar?: boolean
 }
 
-type AnalyticsTab = "home" | "financial" | "staff"
+type AnalyticsTab = "home" | "financial" | "staff" | "profile"
 
 export default function RoleFinancialDashboardShell({
   deviceId,
+  staffName,
   roleLabel,
   enableSidebar = false,
 }: RoleFinancialDashboardShellProps) {
   const isViewer = roleLabel.toLowerCase() === "viewer"
+  const activeStaff = useAppSelector(selectActiveStaff)
+  const displayStaffName = activeStaff?.name || staffName
   const [activeTab, setActiveTab] = useState<AnalyticsTab>("home")
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const router = useRouter()
@@ -93,23 +97,27 @@ export default function RoleFinancialDashboardShell({
           </div>
         )}
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleLogout}
-            className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 font-medium"
-          >
-            <Power className="h-4 w-4" />
-            <span>Logout</span>
-          </Button>
-        </div>
+        {!enableSidebar ? (
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              className="gap-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 font-medium"
+            >
+              <Power className="h-4 w-4" />
+              <span>Logout</span>
+            </Button>
+          </div>
+        ) : (
+          <div className="w-[90px] hidden sm:block" aria-hidden="true" />
+        )}
       </header>
 
       {enableSidebar ? (
         <div className="flex flex-1 min-h-0">
           {/* Desktop Sidebar */}
-          <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card sticky top-0 h-screen overflow-y-auto shrink-0">
+          <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card overflow-y-auto shrink-0">
             <nav className="flex-1 space-y-1 p-3">
               <Button
                 variant={activeTab === "home" ? "secondary" : "ghost"}
@@ -136,6 +144,27 @@ export default function RoleFinancialDashboardShell({
                 Staff Performance
               </Button>
             </nav>
+            <div className="p-3 border-t border-border space-y-1">
+              <Button
+                variant={activeTab === "profile" ? "secondary" : "ghost"}
+                onClick={() => setActiveTab("profile")}
+                className="w-full justify-start gap-3 h-auto py-2"
+              >
+                <UserCircle className="h-6 w-6 shrink-0 text-muted-foreground" />
+                <div className="flex flex-col items-start text-left min-w-0">
+                  <span className="text-sm font-medium truncate max-w-[160px]">{displayStaffName}</span>
+                  <span className="text-xs text-muted-foreground">{roleLabel}</span>
+                </div>
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={handleLogout}
+                className="w-full justify-start gap-3 text-red-600 hover:bg-red-50 hover:text-red-700 font-medium"
+              >
+                <Power className="h-5 w-5" />
+                <span>Logout</span>
+              </Button>
+            </div>
           </aside>
 
           {/* Mobile Sidebar Drawer */}
@@ -200,6 +229,7 @@ export default function RoleFinancialDashboardShell({
                 section="staff"
               />
             )}
+            {activeTab === "profile" && <StaffProfileTab />}
           </main>
         </div>
       ) : (
