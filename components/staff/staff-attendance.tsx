@@ -1,14 +1,26 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
-import { getMyAttendance, AttendanceRecord } from "@/app/actions/attendance-actions"
+import {
+  getMyAttendance,
+  requestCheckIn,
+  takeBreak,
+  resumeWork,
+  requestCheckOut,
+  AttendanceRecord,
+  AttendanceRequest,
+} from "@/app/actions/attendance-actions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, CheckCircle2, XCircle } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Loader2, CheckCircle2, XCircle, LogIn, LogOut, Coffee, Play } from "lucide-react"
 
 export default function StaffAttendance() {
   const [isLoading, setIsLoading] = useState(true)
   const [records, setRecords] = useState<AttendanceRecord[]>([])
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null)
+  const [pendingRequests, setPendingRequests] = useState<AttendanceRequest[]>([])
+  const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [actionMessage, setActionMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
   
   const currentDate = new Date()
   const [month, setMonth] = useState(currentDate.getMonth() + 1)
@@ -20,8 +32,21 @@ export default function StaffAttendance() {
     if (res.success) {
       setRecords(res.data || [])
       setTodayRecord(res.today || null)
+      setPendingRequests(res.pendingRequests || [])
     }
     setIsLoading(false)
+  }
+
+  const handleStaffAction = async (
+    actionKey: string,
+    fn: () => Promise<{ success: boolean; message: string }>
+  ) => {
+    setActionLoading(actionKey)
+    setActionMessage(null)
+    const res = await fn()
+    setActionMessage({ type: res.success ? "success" : "error", text: res.message })
+    await fetchAttendance()
+    setActionLoading(null)
   }
 
   useEffect(() => {
@@ -30,7 +55,12 @@ export default function StaffAttendance() {
 
   const formatTime = (val: Date | string | null) => {
     if (!val) return "-"
-    return new Date(val).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return new Date(val).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
   }
 
   const formatHours = (minutes: number) => {
@@ -169,6 +199,13 @@ export default function StaffAttendance() {
                   </span>
                 </div>
 
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 font-medium">Break Time</span>
+                  <span className="font-semibold text-gray-900">
+                    {todayRecord?.break_minutes ? formatHours(todayRecord.break_minutes) : "0h 0m"}
+                  </span>
+                </div>
+
                 <div className="flex justify-between items-center pb-4 border-b">
                   <span className="text-gray-500 font-medium">Working Hours</span>
                   <span className="font-semibold text-gray-900">
@@ -182,6 +219,78 @@ export default function StaffAttendance() {
                     {todayRecord?.remarks || '--'}
                   </span>
                 </div>
+
+                {/* Staff Check-In / Break / Check-Out Controls */}
+                {(() => {
+                  const hasCheckedIn = Boolean(todayRecord?.check_in)
+                  const hasCheckedOut = Boolean(todayRecord?.check_out)
+                  const pendingCheckIn = pendingRequests.some((r) => r.request_type === "check_in")
+                  const pendingCheckOut = pendingRequests.some((r) => r.request_type === "check_out")
+                  const breaks = Array.isArray(todayRecord?.breaks) ? todayRecord.breaks : []
+                  const isOnBreak = breaks.length > 0 && breaks[breaks.length - 1].end === null
+
+                  return (
+                    <div className="pt-4 border-t space-y-3">
+                      {actionMessage && (
+                        <p className={`text-xs font-medium ${actionMessage.type === "success" ? "text-emerald-600" : "text-rose-600"}`}>
+                          {actionMessage.text}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {!hasCheckedIn && (
+                          <Button
+                            size="sm"
+                            disabled={pendingCheckIn || actionLoading !== null}
+                            onClick={() => handleStaffAction("check_in", requestCheckIn)}
+                            className="flex-1"
+                          >
+                            {actionLoading === "check_in" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <LogIn className="h-4 w-4 mr-1.5" />}
+                            {pendingCheckIn ? "Check-In Pending Approval" : "Check In"}
+                          </Button>
+                        )}
+
+                        {hasCheckedIn && !hasCheckedOut && (
+                          <>
+                            {!isOnBreak ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={pendingCheckOut || actionLoading !== null}
+                                onClick={() => handleStaffAction("break", takeBreak)}
+                                className="flex-1"
+                              >
+                                {actionLoading === "break" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Coffee className="h-4 w-4 mr-1.5" />}
+                                Take Break
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={actionLoading !== null}
+                                onClick={() => handleStaffAction("resume", resumeWork)}
+                                className="flex-1 bg-amber-100 text-amber-900 hover:bg-amber-200"
+                              >
+                                {actionLoading === "resume" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Play className="h-4 w-4 mr-1.5" />}
+                                Resume Work
+                              </Button>
+                            )}
+
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={pendingCheckOut || actionLoading !== null}
+                              onClick={() => handleStaffAction("check_out", requestCheckOut)}
+                              className="flex-1"
+                            >
+                              {actionLoading === "check_out" ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <LogOut className="h-4 w-4 mr-1.5" />}
+                              {pendingCheckOut ? "Check-Out Pending" : "Check Out"}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })()}
               </CardContent>
             </Card>
           </div>

@@ -31,8 +31,17 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { getFilteredAttendance, updateAttendanceStatus, getStaffAttendanceHistory, AttendanceRecord } from "@/app/actions/attendance-actions"
-import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText } from "lucide-react"
+import {
+  getFilteredAttendance,
+  updateAttendanceStatus,
+  getStaffAttendanceHistory,
+  getPendingAttendanceRequests,
+  approveAttendanceRequest,
+  rejectAttendanceRequest,
+  AttendanceRecord,
+  AttendanceRequest,
+} from "@/app/actions/attendance-actions"
+import { Search, Loader2, Calendar as CalendarIcon, Clock, Edit2, Download, Printer, Filter, UserCircle, FileText, Check, X } from "lucide-react"
 
 export default function AttendanceTab() {
   const device = useAppSelector(selectDevice)
@@ -114,11 +123,19 @@ export default function AttendanceTab() {
     totalRecords: 0
   })
 
+  // Sub-tab state: 'attendance' | 'requests'
+  const [activeSubTab, setActiveSubTab] = useState<"attendance" | "requests">("attendance")
+  const [pendingRequests, setPendingRequests] = useState<AttendanceRequest[]>([])
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false)
+  const [requestTimeEdits, setRequestTimeEdits] = useState<Record<number, string>>({})
+  const [processingRequestId, setProcessingRequestId] = useState<number | null>(null)
+
   // Edit Modal State
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null)
   const [editCheckIn, setEditCheckIn] = useState("")
   const [editCheckOut, setEditCheckOut] = useState("")
+  const [editBreakMinutes, setEditBreakMinutes] = useState("0")
   const [editStatus, setEditStatus] = useState("")
   const [editRemarks, setEditRemarks] = useState("")
   const [editError, setEditError] = useState("")
@@ -208,27 +225,75 @@ export default function AttendanceTab() {
     setIsLoading(false)
   }
 
+  const toISTDateTimeLocal = (val: Date | string | null) => {
+    if (!val) return ""
+    const d = new Date(val)
+    const istOffset = 5.5 * 60 * 60 * 1000
+    return new Date(d.getTime() + istOffset).toISOString().slice(0, 16)
+  }
+
+  const fromISTDateTimeLocal = (val: string) => {
+    if (!val) return null
+    return new Date(`${val}:00+05:30`).toISOString()
+  }
+
+  const fetchPendingRequests = async () => {
+    if (!device?.id) return
+    setIsLoadingRequests(true)
+    const res = await getPendingAttendanceRequests(device.id)
+    if (res.success && res.data) {
+      setPendingRequests(res.data)
+      const initialEdits: Record<number, string> = {}
+      res.data.forEach((r) => {
+        initialEdits[r.id] = toISTDateTimeLocal(r.requested_time)
+      })
+      setRequestTimeEdits(initialEdits)
+    }
+    setIsLoadingRequests(false)
+  }
+
+  const handleApproveRequest = async (reqId: number) => {
+    if (!device?.id) return
+    setProcessingRequestId(reqId)
+    const editedLocal = requestTimeEdits[reqId]
+    const editedIso = editedLocal ? fromISTDateTimeLocal(editedLocal) || undefined : undefined
+    const res = await approveAttendanceRequest(reqId, device.id, editedIso)
+    if (res.success) {
+      await fetchPendingRequests()
+      await fetchAttendance()
+    }
+    setProcessingRequestId(null)
+  }
+
+  const handleRejectRequest = async (reqId: number) => {
+    if (!device?.id) return
+    setProcessingRequestId(reqId)
+    const res = await rejectAttendanceRequest(reqId, device.id)
+    if (res.success) {
+      await fetchPendingRequests()
+    }
+    setProcessingRequestId(null)
+  }
+
   useEffect(() => {
     fetchAttendance()
+    fetchPendingRequests()
   }, [device?.id, dateRange, customStartDate, customEndDate, selectedMonth, selectedYear, statusFilter, roleFilter, activeStaff?.id])
 
   const handleEditClick = (record: AttendanceRecord) => {
     setEditingRecord(record)
-    const formatDateTime = (val: Date | string | null) => {
-      if (!val) return ""
-      const d = new Date(val)
-      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-    }
     
     // Auto-populate for "Not Marked"
     if (!record.status && !record.check_in) {
       setEditStatus("Present")
-      setEditCheckIn(formatDateTime(new Date()))
+      setEditCheckIn(toISTDateTimeLocal(new Date()))
       setEditCheckOut("")
+      setEditBreakMinutes("0")
       setEditRemarks("")
     } else {
-      setEditCheckIn(formatDateTime(record.check_in))
-      setEditCheckOut(formatDateTime(record.check_out))
+      setEditCheckIn(toISTDateTimeLocal(record.check_in))
+      setEditCheckOut(toISTDateTimeLocal(record.check_out))
+      setEditBreakMinutes(String(record.break_minutes || 0))
       setEditStatus(record.status || "Present")
       setEditRemarks(record.remarks || "")
     }
@@ -242,11 +307,6 @@ export default function AttendanceTab() {
     setIsSaving(true)
     setEditError("")
     
-    const toUTCString = (val: string) => {
-      if (!val) return null
-      return new Date(val).toISOString()
-    }
-    
     const dateStr = typeof editingRecord.date === 'string' ? editingRecord.date.split("T")[0] : new Date(editingRecord.date).toISOString().split("T")[0]
 
     const res = await updateAttendanceStatus(
@@ -256,8 +316,9 @@ export default function AttendanceTab() {
       editingRecord.company_id || device.company?.id || null,
       dateStr,
       {
-        check_in: toUTCString(editCheckIn),
-        check_out: toUTCString(editCheckOut),
+        check_in: fromISTDateTimeLocal(editCheckIn),
+        check_out: fromISTDateTimeLocal(editCheckOut),
+        break_minutes: parseInt(editBreakMinutes) || 0,
         status: editStatus,
         remarks: editRemarks
       }
@@ -313,7 +374,12 @@ export default function AttendanceTab() {
 
   const formatTime = (val: Date | string | null) => {
     if (!val) return "-"
-    return new Date(val).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return new Date(val).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
   }
   
   const formatDate = (val: Date | string | null) => {
@@ -379,7 +445,38 @@ export default function AttendanceTab() {
   return (
     <div className="space-y-6 print:m-0 print:p-0">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
-        <h2 className="text-2xl font-semibold text-gray-900">Attendance Management</h2>
+        <div className="flex items-center gap-3">
+          <h2 className="text-2xl font-semibold text-gray-900">Attendance Management</h2>
+          <div className="inline-flex rounded-lg border bg-gray-100 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab("requests")}
+              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-1.5 ${
+                activeSubTab === "requests"
+                  ? "bg-white text-gray-900 shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              Pending Requests
+              {pendingRequests.length > 0 && (
+                <span className="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold leading-none text-white bg-rose-600 rounded-full">
+                  {pendingRequests.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab("attendance")}
+              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                activeSubTab === "attendance"
+                  ? "bg-white text-gray-900 shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              Attendance View
+            </button>
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={dateRange} onValueChange={setDateRange}>
             <SelectTrigger className="w-[150px]">
@@ -455,6 +552,86 @@ export default function AttendanceTab() {
         </div>
       </div>
 
+      {activeSubTab === "requests" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Pending Check-In / Check-Out Requests</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoadingRequests ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /></div>
+            ) : pendingRequests.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">No pending attendance requests.</div>
+            ) : (
+              <div className="rounded-md border overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-gray-700 uppercase bg-gray-50">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Staff Name</th>
+                      <th className="px-4 py-3 font-medium">Role</th>
+                      <th className="px-4 py-3 font-medium">Date</th>
+                      <th className="px-4 py-3 font-medium">Type</th>
+                      <th className="px-4 py-3 font-medium">Time (IST)</th>
+                      <th className="px-4 py-3 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {pendingRequests.map((req) => (
+                      <tr key={req.id} className="hover:bg-gray-50">
+                        <td className="px-4 py-3 font-medium">{req.staff_name}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${getRoleBadge(req.staff_role).className}`}>
+                            {getRoleBadge(req.staff_role).label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">{formatDate(req.date)}</td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                            req.request_type === "check_in" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                          }`}>
+                            {req.request_type === "check_in" ? "Check In" : "Check Out"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Input
+                            type="datetime-local"
+                            className="w-[210px] h-8 text-xs"
+                            value={requestTimeEdits[req.id] || ""}
+                            onChange={(e) => setRequestTimeEdits((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            disabled={processingRequestId === req.id}
+                            onClick={() => handleApproveRequest(req.id)}
+                            className="h-8 bg-emerald-600 hover:bg-emerald-700"
+                          >
+                            {processingRequestId === req.id ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Check className="h-3.5 w-3.5 mr-1" />}
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={processingRequestId === req.id}
+                            onClick={() => handleRejectRequest(req.id)}
+                            className="h-8 text-rose-600 border-rose-200 hover:bg-rose-50"
+                          >
+                            <X className="h-3.5 w-3.5 mr-1" />
+                            Reject
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+      <>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 print:hidden">
         <Card>
           <CardHeader className="pb-2">
@@ -532,6 +709,7 @@ export default function AttendanceTab() {
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Check In</th>
                     <th className="px-4 py-3 font-medium">Check Out</th>
+                    <th className="px-4 py-3 font-medium">Break Time</th>
                     <th className="px-4 py-3 font-medium">Working Hrs</th>
                     <th className="px-4 py-3 font-medium">Remarks / Daily Note</th>
                     <th className="px-4 py-3 font-medium text-right print:hidden">Actions</th>
@@ -571,6 +749,7 @@ export default function AttendanceTab() {
                       </td>
                       <td className="px-4 py-3">{formatTime(record.check_in)}</td>
                       <td className="px-4 py-3">{formatTime(record.check_out)}</td>
+                      <td className="px-4 py-3">{formatHours(record.break_minutes || 0)}</td>
                       <td className="px-4 py-3">{formatHours(record.working_minutes)}</td>
                       <td className="px-4 py-3 text-sm">
                         {record.remarks ? (
@@ -600,6 +779,8 @@ export default function AttendanceTab() {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
 
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
         <DialogContent className="sm:max-w-[500px]">
@@ -643,13 +824,17 @@ export default function AttendanceTab() {
             
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Check In Time</Label>
+                <Label>Check In Time (IST)</Label>
                 <Input type="datetime-local" value={editCheckIn} onChange={(e) => setEditCheckIn(e.target.value)} />
               </div>
               <div className="grid gap-2">
-                <Label>Check Out Time</Label>
+                <Label>Check Out Time (IST)</Label>
                 <Input type="datetime-local" value={editCheckOut} onChange={(e) => setEditCheckOut(e.target.value)} />
               </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>Break Time (minutes)</Label>
+              <Input type="number" min="0" value={editBreakMinutes} onChange={(e) => setEditBreakMinutes(e.target.value)} />
             </div>
             <div className="grid gap-2">
               <Label>Remarks</Label>
@@ -726,6 +911,7 @@ export default function AttendanceTab() {
                     <th className="px-3 py-2 font-medium">Status</th>
                     <th className="px-3 py-2 font-medium">Check In</th>
                     <th className="px-3 py-2 font-medium">Check Out</th>
+                    <th className="px-3 py-2 font-medium">Break</th>
                     <th className="px-3 py-2 font-medium">Working Hrs</th>
                     <th className="px-3 py-2 font-medium">Remarks</th>
                     <th className="px-3 py-2 font-medium text-right">Action</th>
@@ -776,6 +962,7 @@ export default function AttendanceTab() {
                         </td>
                         <td className="px-3 py-2">{formatTime(dayRecord.check_in)}</td>
                         <td className="px-3 py-2">{formatTime(dayRecord.check_out)}</td>
+                        <td className="px-3 py-2">{formatHours(dayRecord.break_minutes || 0)}</td>
                         <td className="px-3 py-2">{formatHours(dayRecord.working_minutes)}</td>
                         <td className="px-3 py-2 max-w-[160px] truncate text-gray-600">{dayRecord.remarks || "-"}</td>
                         <td className="px-3 py-2 text-right">
