@@ -379,7 +379,7 @@ export default function AttendanceTab() {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
-    })
+    }).toUpperCase()
   }
   
   const formatDate = (val: Date | string | null) => {

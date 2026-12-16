@@ -44,7 +44,7 @@ function formatISTTime(date: Date = new Date()): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
-  })
+  }).toUpperCase()
 }
 
 async function sendAttendanceNotification(params: {

@@ -156,7 +156,7 @@ export default function StaffProfileTab() {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
-    })
+    }).toUpperCase()
   }
 
   const formatHours = (minutes: number) => {
