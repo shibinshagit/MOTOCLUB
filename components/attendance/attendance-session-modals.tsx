@@ -46,11 +46,12 @@ export default function AttendanceSessionModals({
 
       setTodayRecord(res.today || null)
       const hasCheckedIn = Boolean(res.today?.check_in)
+      const isOnLeave = res.today?.status === "Leave"
       const hasPendingCheckIn = (res.pendingRequests || []).some(
         (r) => r.request_type === "check_in"
       )
 
-      if (!hasCheckedIn && !hasPendingCheckIn) {
+      if (!hasCheckedIn && !isOnLeave && !hasPendingCheckIn) {
         setCheckInPromptOpen(true)
       }
     }

@@ -274,6 +274,7 @@ export default function AttendanceTab() {
     setProcessingRequestId(reqId)
     const res = await updateStaffRequestStatus(reqId, "Approved")
     if (res.success) {
+      detailCacheRef.current = {}
       await fetchPendingRequests()
       await fetchAttendance()
     }
@@ -296,6 +297,7 @@ export default function AttendanceTab() {
     const editedIso = editedLocal ? fromISTDateTimeLocal(editedLocal) || undefined : undefined
     const res = await approveAttendanceRequest(reqId, device.id, editedIso)
     if (res.success) {
+      detailCacheRef.current = {}
       await fetchPendingRequests()
       await fetchAttendance()
     }

@@ -44,7 +44,11 @@ export async function createStaffRequest(data: {
     }
 
     const companyId = data.companyId || session?.companyId || 1
-    const staffName = String(session?.name || "Staff")
+    let staffName = String(session?.name || "")
+    if (!staffName) {
+      const staffRows = await sql`SELECT name FROM staff WHERE id = ${staffId} LIMIT 1`
+      staffName = staffRows[0]?.name || "Staff"
+    }
 
     const result = await sql`
       INSERT INTO staff_requests (
@@ -252,13 +256,13 @@ export async function updateStaffRequestStatus(
           const dateStr = d.toISOString().split("T")[0]
           await sql`
             INSERT INTO staff_attendance (
-              company_id, device_id, staff_id, date, status, notes
+              company_id, device_id, staff_id, date, status, remarks
             )
             VALUES (
               ${req.company_id}, ${req.device_id}, ${req.staff_id}, ${dateStr}, 'Leave', ${req.reason || 'Leave Approved'}
             )
             ON CONFLICT (staff_id, date) DO UPDATE
-            SET status = 'Leave', notes = EXCLUDED.notes
+            SET status = 'Leave', remarks = EXCLUDED.remarks
           `
         }
       } catch (attErr) {

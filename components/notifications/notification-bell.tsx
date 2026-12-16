@@ -402,6 +402,18 @@ export function NotificationBell({
             Bulk Order
           </Badge>
         )
+      case "staff_request":
+        return (
+          <Badge className="bg-blue-100 hover:bg-blue-100 text-blue-700 border-0 flex items-center gap-1 font-semibold text-[11px] px-2 py-0.5">
+            Staff Request
+          </Badge>
+        )
+      case "attendance_request":
+        return (
+          <Badge className="bg-amber-100 hover:bg-amber-100 text-amber-800 border-0 flex items-center gap-1 font-semibold text-[11px] px-2 py-0.5">
+            Attendance Request
+          </Badge>
+        )
       default:
         return (
           <Badge className="bg-slate-100 text-slate-700 border-0 text-[11px] px-2 py-0.5">

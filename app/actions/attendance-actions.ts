@@ -498,9 +498,12 @@ export async function requestCheckIn() {
     const now = new Date()
 
     const existing = await sql`
-      SELECT id, check_in FROM staff_attendance
+      SELECT id, check_in, status FROM staff_attendance
       WHERE staff_id = ${session.staffId} AND date = ${todayStr}::date
     `
+    if (existing.length > 0 && existing[0].status === 'Leave') {
+      return { success: false, message: "You are on approved leave today" }
+    }
     if (existing.length > 0 && existing[0].check_in) {
       return { success: false, message: "Already checked in today" }
     }
@@ -523,11 +526,17 @@ export async function requestCheckIn() {
       )
     `
 
+    let staffName = String(session.name || "")
+    if (!staffName) {
+      const staffRows = await sql`SELECT name FROM staff WHERE id = ${session.staffId} LIMIT 1`
+      staffName = staffRows[0]?.name || "Staff"
+    }
+
     await sendAttendanceNotification({
       deviceId: session.deviceId,
       companyId: session.companyId || null,
       staffId: session.staffId,
-      staffName: String(session.name || "Staff"),
+      staffName,
       requestType: "check_in",
       requestedTime: now,
     })
@@ -685,11 +694,17 @@ export async function requestCheckOut() {
       )
     `
 
+    let staffName = String(session.name || "")
+    if (!staffName) {
+      const staffRows = await sql`SELECT name FROM staff WHERE id = ${session.staffId} LIMIT 1`
+      staffName = staffRows[0]?.name || "Staff"
+    }
+
     await sendAttendanceNotification({
       deviceId: session.deviceId,
       companyId: session.companyId || null,
       staffId: session.staffId,
-      staffName: String(session.name || "Staff"),
+      staffName,
       requestType: "check_out",
       requestedTime: now,
     })

@@ -222,12 +222,23 @@ export default function StaffAttendance() {
 
                 {/* Staff Check-In / Break / Check-Out Controls */}
                 {(() => {
+                  const isOnLeave = todayRecord?.status === "Leave"
                   const hasCheckedIn = Boolean(todayRecord?.check_in)
                   const hasCheckedOut = Boolean(todayRecord?.check_out)
                   const pendingCheckIn = pendingRequests.some((r) => r.request_type === "check_in")
                   const pendingCheckOut = pendingRequests.some((r) => r.request_type === "check_out")
                   const breaks = Array.isArray(todayRecord?.breaks) ? todayRecord.breaks : []
                   const isOnBreak = breaks.length > 0 && breaks[breaks.length - 1].end === null
+
+                  if (isOnLeave) {
+                    return (
+                      <div className="pt-4 border-t">
+                        <div className="rounded-md bg-purple-50 border border-purple-200 px-3 py-2 text-xs font-medium text-purple-800 text-center">
+                          On Approved Leave today
+                        </div>
+                      </div>
+                    )
+                  }
 
                   return (
                     <div className="pt-4 border-t space-y-3">

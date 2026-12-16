@@ -517,12 +517,23 @@ export default function StaffProfileTab() {
               </div>
 
               {(() => {
+                const isOnLeave = todayRecord?.status === "Leave"
                 const hasCheckedIn = Boolean(todayRecord?.check_in)
                 const hasCheckedOut = Boolean(todayRecord?.check_out)
                 const pendingCheckIn = pendingRequests.some((r) => r.request_type === "check_in")
                 const pendingCheckOut = pendingRequests.some((r) => r.request_type === "check_out")
                 const breaks = Array.isArray(todayRecord?.breaks) ? todayRecord.breaks : []
                 const isOnBreak = breaks.length > 0 && breaks[breaks.length - 1].end === null
+
+                if (isOnLeave) {
+                  return (
+                    <div className="pt-4 border-t">
+                      <div className="rounded-md bg-purple-50 border border-purple-200 px-3 py-2 text-xs font-medium text-purple-800 text-center">
+                        On Approved Leave today
+                      </div>
+                    </div>
+                  )
+                }
 
                 return (
                   <div className="pt-4 border-t flex flex-wrap gap-2">
@@ -820,7 +831,7 @@ export default function StaffProfileTab() {
                                   : req.request_type === "salary_advance"
                                   ? "Salary Advance"
                                   : req.request_type === "leave_request"
-                                  ? `Leave Request (${req.leave_type || "Casual"})`
+                                  ? `Leave Request (${req.leave_type || "Casual"})${req.start_date ? ` • ${req.start_date}${req.end_date && req.end_date !== req.start_date ? ` to ${req.end_date}` : ""}` : ""}`
                                   : (req.request_type || "")
                                       .replace(/_/g, " ")
                                       .replace(/\b\w/g, (c: string) => c.toUpperCase())}
@@ -882,7 +893,7 @@ export default function StaffProfileTab() {
                                   : req.request_type === "salary_advance"
                                   ? "Salary Advance"
                                   : req.request_type === "leave_request"
-                                  ? `Leave Request (${req.leave_type || "Casual"})`
+                                  ? `Leave Request (${req.leave_type || "Casual"})${req.start_date ? ` • ${req.start_date}${req.end_date && req.end_date !== req.start_date ? ` to ${req.end_date}` : ""}` : ""}`
                                   : (req.request_type || "")
                                       .replace(/_/g, " ")
                                       .replace(/\b\w/g, (c: string) => c.toUpperCase())}
