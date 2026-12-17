@@ -486,7 +486,7 @@ export async function recordCustomerAdvanceUsage(
   resetConnectionState()
   try {
     await ensureCustomerAdvanceTable()
-    const summaryRes = await getCustomerAdvanceSummary(customerId, deviceId)
+    const summaryRes = await getCustomerAdvanceSummary(customerId)
     if (!summaryRes.success || !summaryRes.data) {
       return { success: false as const, message: "Failed to verify Advance Balance" }
     }
@@ -525,7 +525,7 @@ export async function refundCustomerAdvance(
   resetConnectionState()
   try {
     await ensureCustomerAdvanceTable()
-    const summaryRes = await getCustomerAdvanceSummary(customerId, deviceId)
+    const summaryRes = await getCustomerAdvanceSummary(customerId)
     if (!summaryRes.success || !summaryRes.data) {
       return { success: false as const, message: "Failed to verify Advance Balance" }
     }
@@ -540,6 +540,24 @@ export async function refundCustomerAdvance(
     await sql`
       INSERT INTO customer_advance_ledger (customer_id, device_id, user_id, entry_type, amount, payment_method, notes)
       VALUES (${customerId}, ${deviceId}, ${userId}, 'refund', ${refundAmount}, ${paymentMethod}, ${notes?.trim() || "Refunded Advance Balance to customer"})
+    `
+
+    const customerRows = await sql`SELECT name FROM customers WHERE id = ${customerId} LIMIT 1`
+    const customerName = String(customerRows[0]?.name || `Customer #${customerId}`)
+    const companyRows = await sql`SELECT COALESCE(company_id, id) AS company_id FROM devices WHERE id = ${deviceId} LIMIT 1`
+    const companyId = Number(companyRows[0]?.company_id || deviceId)
+    const description = `Customer Refund - ${customerName} - ${paymentMethod}`
+    await sql`
+      INSERT INTO financial_transactions (
+        transaction_type, reference_type, reference_id,
+        amount, received_amount, cost_amount, debit_amount, credit_amount,
+        status, payment_method, description, notes, device_id, company_id, created_by, transaction_date
+      ) VALUES (
+        'customer_refund', 'customer', ${customerId},
+        ${refundAmount}, 0, 0, ${refundAmount}, 0,
+        'Completed', ${paymentMethod}, ${description}, ${notes?.trim() || "Refunded Advance Balance to customer"},
+        ${deviceId}, ${companyId}, ${userId}, NOW()
+      )
     `
 
     revalidatePath("/dashboard")
@@ -572,7 +590,7 @@ export async function listCustomerPaymentsForCustomer(
     const rows = await sql`
       SELECT id, amount, payment_method, transaction_date, notes
       FROM financial_transactions
-      WHERE transaction_type = 'customer_payment'
+      WHERE transaction_type IN ('customer_payment', 'customer_refund')
         AND reference_id = ${customerId}
         AND device_id = ${deviceId}
         AND created_by = ${userId}

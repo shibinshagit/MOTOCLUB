@@ -1026,10 +1026,22 @@ export function Dashboard({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 bg-white border-slate-200 shadow-lg">
                 {activeStaff && (
-                  <div className="px-2 py-1.5 border-b border-slate-100 mb-1">
-                    <div className="text-sm font-medium text-slate-800">{activeStaff.name}</div>
-                    <div className="text-xs text-slate-500 capitalize">{activeStaff.role}</div>
-                  </div>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
+                      setActiveTab("profile")
+                      const url = new URL(window.location.href)
+                      url.searchParams.set("tab", "profile")
+                      window.history.pushState({}, "", url.toString())
+                    }}
+                    className="cursor-pointer px-2 py-1.5 border-b border-slate-100 mb-1 flex items-center gap-2"
+                  >
+                    <User className="h-4 w-4 text-blue-600 shrink-0" />
+                    <div className="flex flex-col">
+                      <div className="text-sm font-medium text-slate-800">{activeStaff.name}</div>
+                      <div className="text-xs text-slate-500 capitalize">{activeStaff.role}</div>
+                    </div>
+                  </DropdownMenuItem>
                 )}
                 {canAccessTab("product") && (
                   <DropdownMenuItem
@@ -1095,7 +1107,18 @@ export function Dashboard({
                 Account
               </p>
               <div className="space-y-2">
-                <div className="rounded-lg bg-muted/50 p-2">
+                <div
+                  className={cn("rounded-lg bg-muted/50 p-2", activeStaff && "cursor-pointer hover:bg-muted/80 transition-colors")}
+                  onClick={() => {
+                    if (!activeStaff) return
+                    setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
+                    setActiveTab("profile")
+                    setIsMobileMenuOpen(false)
+                    const url = new URL(window.location.href)
+                    url.searchParams.set("tab", "profile")
+                    window.history.pushState({}, "", url.toString())
+                  }}
+                >
                   <p className="text-xs text-gray-600">
                     {activeStaff ? (
                       <>
@@ -1105,6 +1128,24 @@ export function Dashboard({
                       "Staff not authenticated"
                     )}
                   </p>
+                  {activeStaff && (
+                    <Button
+                      onClick={() => {
+                        setLastContentTab(activeTab === "profile" ? "sale" : activeTab)
+                        setActiveTab("profile")
+                        setIsMobileMenuOpen(false)
+                        const url = new URL(window.location.href)
+                        url.searchParams.set("tab", "profile")
+                        window.history.pushState({}, "", url.toString())
+                      }}
+                      variant="outline"
+                      size="sm"
+                      className="mt-2 mr-2 h-7 border-blue-300 text-blue-700 hover:bg-blue-50"
+                    >
+                      <User className="mr-1.5 h-3.5 w-3.5" />
+                      Profile
+                    </Button>
+                  )}
                   {activeStaff && !["admin", "purchase_manager", "logistics"].includes((activeStaff.role || "").toLowerCase()) ? (
                     <Button
                       onClick={handleStaffLogout}

@@ -688,6 +688,109 @@ export type CustomerSettlementSummary = {
   advance_balance?: number
 }
 
+export type CustomerAdvanceSummary = {
+  customer_id: number
+  customer_name: string
+  customer_phone?: string
+  advance_balance: number
+  total_billed: number
+  already_received: number
+  still_to_collect: number
+  open_sale_count: number
+}
+
+export async function getCustomerAdvanceBalances(
+  deviceId: number,
+  companyId: number,
+  options?: { allDevices?: boolean }
+) {
+  if (!deviceId || !companyId) {
+    return { success: false, message: "Device ID and company ID are required", data: [] as CustomerAdvanceSummary[] }
+  }
+
+  resetConnectionState()
+
+  try {
+    const rows = options?.allDevices
+      ? ((await sql`
+          SELECT
+            c.id AS customer_id,
+            c.name AS customer_name,
+            c.phone AS customer_phone,
+            GREATEST(
+              COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+              0
+            )::numeric AS advance_balance
+          FROM customer_advance_ledger cal
+          JOIN customers c ON c.id = cal.customer_id
+          WHERE (
+            c.created_by = ${companyId}
+            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.user_id = ${companyId}
+          )
+          GROUP BY c.id, c.name, c.phone
+          HAVING GREATEST(
+            COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+            0
+          ) > 0.01
+          ORDER BY advance_balance DESC, c.name ASC
+        `) as any[])
+      : ((await sql`
+          SELECT
+            c.id AS customer_id,
+            c.name AS customer_name,
+            c.phone AS customer_phone,
+            GREATEST(
+              COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+              0
+            )::numeric AS advance_balance
+          FROM customer_advance_ledger cal
+          JOIN customers c ON c.id = cal.customer_id
+          WHERE (
+            c.created_by = ${companyId}
+            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.user_id = ${companyId}
+          )
+          GROUP BY c.id, c.name, c.phone
+          HAVING GREATEST(
+            COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+            - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+            0
+          ) > 0.01
+          ORDER BY advance_balance DESC, c.name ASC
+        `) as any[])
+
+    const data: CustomerAdvanceSummary[] = rows.map((row) => ({
+      customer_id: Number(row.customer_id),
+      customer_name: String(row.customer_name || `Customer #${row.customer_id}`),
+      customer_phone: row.customer_phone ? String(row.customer_phone) : undefined,
+      advance_balance: Number(row.advance_balance || 0),
+      total_billed: 0,
+      already_received: 0,
+      still_to_collect: 0,
+      open_sale_count: 0,
+    }))
+
+    return { success: true, data }
+  } catch (error) {
+    console.error("Error fetching customer advance balances:", error)
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : "Failed to load customer advance balances",
+      data: [] as CustomerAdvanceSummary[],
+    }
+  }
+}
+
 export async function getCustomerSettlementSummaries(
   deviceId: number,
   companyId: number,
@@ -717,7 +820,12 @@ export async function getCustomerSettlementSummaries(
             ) AS last_credit_sale_date
           FROM customers c
           JOIN sales s ON s.customer_id = c.id
-          WHERE (c.created_by = ${companyId} OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId}))
+          WHERE (
+            c.created_by = ${companyId}
+            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
+            OR cal.user_id = ${companyId}
+          )
             AND s.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
             AND LOWER(COALESCE(s.status, '')) NOT IN ('cancelled', 'returned')
             AND LOWER(COALESCE(s.payment_status, '')) NOT IN ('cancelled', 'returned')
