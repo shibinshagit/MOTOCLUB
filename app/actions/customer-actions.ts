@@ -725,19 +725,14 @@ export async function getCustomerAdvanceBalances(
             )::numeric AS advance_balance
           FROM customer_advance_ledger cal
           JOIN customers c ON c.id = cal.customer_id
-          WHERE (
-            c.created_by = ${companyId}
-            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.user_id = ${companyId}
-          )
           GROUP BY c.id, c.name, c.phone
-          HAVING GREATEST(
-            COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
-            0
-          ) > 0.01
+          HAVING SUM(CASE WHEN cal.device_id = ${deviceId} AND cal.entry_type = 'advance' THEN 1 ELSE 0 END) > 0
+            AND GREATEST(
+              COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+              0
+            ) > 0.01
           ORDER BY advance_balance DESC, c.name ASC
         `) as any[])
       : ((await sql`
@@ -753,19 +748,14 @@ export async function getCustomerAdvanceBalances(
             )::numeric AS advance_balance
           FROM customer_advance_ledger cal
           JOIN customers c ON c.id = cal.customer_id
-          WHERE (
-            c.created_by = ${companyId}
-            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.user_id = ${companyId}
-          )
           GROUP BY c.id, c.name, c.phone
-          HAVING GREATEST(
-            COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
-            0
-          ) > 0.01
+          HAVING SUM(CASE WHEN cal.device_id = ${deviceId} AND cal.entry_type = 'advance' THEN 1 ELSE 0 END) > 0
+            AND GREATEST(
+              COALESCE(SUM(CASE WHEN cal.entry_type = 'advance' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'refund' THEN cal.amount ELSE 0 END), 0)
+              - COALESCE(SUM(CASE WHEN cal.entry_type = 'used' THEN cal.amount ELSE 0 END), 0),
+              0
+            ) > 0.01
           ORDER BY advance_balance DESC, c.name ASC
         `) as any[])
 
@@ -820,12 +810,7 @@ export async function getCustomerSettlementSummaries(
             ) AS last_credit_sale_date
           FROM customers c
           JOIN sales s ON s.customer_id = c.id
-          WHERE (
-            c.created_by = ${companyId}
-            OR c.created_by IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
-            OR cal.user_id = ${companyId}
-          )
+          WHERE cal.device_id = ${deviceId}
             AND s.device_id IN (SELECT id FROM devices WHERE company_id = ${companyId})
             AND LOWER(COALESCE(s.status, '')) NOT IN ('cancelled', 'returned')
             AND LOWER(COALESCE(s.payment_status, '')) NOT IN ('cancelled', 'returned')
