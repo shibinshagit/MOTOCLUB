@@ -155,8 +155,9 @@ export default function SupplierTab({
   const isPurchaseManager = activeStaff?.role === "purchase_manager" || Boolean(pathname?.startsWith("/purchase-manager"))
 
   // Local state
-  const [activeView, setActiveView] = useState<"suppliers" | "payments">("suppliers")
+  const [activeView, setActiveView] = useState<"suppliers" | "payments" | "credits">("suppliers")
   const [paymentSearchTerm, setPaymentSearchTerm] = useState("")
+  const [creditSearchTerm, setCreditSearchTerm] = useState("")
   const [localSearchTerm, setLocalSearchTerm] = useState("")
   const [viewingSupplierId, setViewingSupplierId] = useState<number | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -202,6 +203,33 @@ export default function SupplierTab({
       { totalPurchases: 0, alreadyPaid: 0, stillToPay: 0, availableCredit: 0 }
     )
   }, [dueSuppliers])
+
+  const creditSuppliers = useMemo(() => {
+    return allSuppliers.filter((s) => (s.available_credit || s.supplier_credit || 0) > 0.01)
+  }, [allSuppliers])
+
+  const filteredCreditSuppliers = useMemo(() => {
+    if (!creditSearchTerm.trim()) return creditSuppliers
+    const term = creditSearchTerm.toLowerCase().trim()
+    return creditSuppliers.filter(
+      (s) =>
+        s.name?.toLowerCase().includes(term) ||
+        s.phone?.toLowerCase().includes(term) ||
+        s.email?.toLowerCase().includes(term) ||
+        String(s.id).includes(term)
+    )
+  }, [creditSuppliers, creditSearchTerm])
+
+  const creditTotals = useMemo(() => {
+    return creditSuppliers.reduce(
+      (acc, s) => ({
+        totalCredit: acc.totalCredit + Number(s.available_credit || s.supplier_credit || 0),
+        totalPurchases: acc.totalPurchases + Number(s.total_amount || 0),
+        stillToPay: acc.stillToPay + Number(s.balance_amount || 0),
+      }),
+      { totalCredit: 0, totalPurchases: 0, stillToPay: 0 }
+    )
+  }, [creditSuppliers])
 
   const [paymentHistorySupplier, setPaymentHistorySupplier] = useState<{ id: number; name: string } | null>(null)
   const [supplierPayments, setSupplierPayments] = useState<SupplierPaymentListRow[]>([])
@@ -688,11 +716,12 @@ export default function SupplierTab({
                   {(isRefreshing || isLoading) && <RefreshCw className="h-4 w-4 animate-spin text-blue-600 flex-shrink-0" />}
                 </div>
 
-                {/* View Switcher: Suppliers vs Supplier Payments */}
+                {/* View Switcher: Suppliers vs Supplier Payments vs Supplier Credits */}
                 <div role="tablist" aria-label="Suppliers view" className="inline-flex rounded-lg bg-gray-100 p-1">
                   {([
                     { id: "suppliers", label: "Suppliers" },
                     { id: "payments", label: `Supplier Payments${dueSuppliers.length > 0 ? ` (${dueSuppliers.length})` : ""}` },
+                    { id: "credits", label: `Supplier Credits${creditSuppliers.length > 0 ? ` (${creditSuppliers.length})` : ""}` },
                   ] as const).map((view) => (
                     <button
                       key={view.id}
@@ -801,7 +830,7 @@ export default function SupplierTab({
                   {supplierCards}
                 </div>
               )
-            ) : (
+            ) : activeView === "payments" ? (
               /* Supplier Payments View */
               <div className="space-y-4">
                 {/* Summary Stats KPI Banner */}
@@ -993,6 +1022,198 @@ export default function SupplierTab({
                         </CardContent>
                       </Card>
                     ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* Supplier Credits View */
+              <div className="space-y-4">
+                {/* Summary Stats KPI Banner */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200 shadow-2xs">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900">Supplier Credits</h2>
+                    <p className="text-xs sm:text-sm text-gray-500">
+                      Showing suppliers with available advance credit balances
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded-full bg-gray-50 text-gray-700 px-3 py-1 border border-gray-200">
+                      Suppliers: {creditSuppliers.length}
+                    </span>
+                    <span className="rounded-full bg-indigo-50 text-indigo-700 px-3 py-1 font-semibold border border-indigo-200">
+                      Total available credit: {formatCurrency(creditTotals.totalCredit)}
+                    </span>
+                    {creditTotals.stillToPay > 0 && (
+                      <span className="rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 border border-emerald-200">
+                        Still to pay: {formatCurrency(creditTotals.stillToPay)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Search Bar */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4 flex-shrink-0" />
+                  <Input
+                    placeholder="Search supplier credits by name, phone, or email..."
+                    value={creditSearchTerm}
+                    onChange={(e) => setCreditSearchTerm(e.target.value)}
+                    className="pl-10 pr-10 text-sm bg-white"
+                  />
+                  {creditSearchTerm && (
+                    <button
+                      onClick={() => setCreditSearchTerm("")}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      title="Clear search"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                {creditSearchTerm && (
+                  <div className="text-xs text-gray-500">
+                    Found {filteredCreditSuppliers.length} matching {filteredCreditSuppliers.length === 1 ? "supplier" : "suppliers"}
+                  </div>
+                )}
+
+                {/* Cards Grid or Empty States */}
+                {isLoading && allSuppliers.length === 0 ? (
+                  <div className="py-12 text-center text-gray-500">
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-blue-600" />
+                    <span>Loading supplier credits...</span>
+                  </div>
+                ) : creditSuppliers.length === 0 ? (
+                  <div className="py-12 text-center bg-white rounded-xl border border-dashed border-gray-200 p-6">
+                    <Wallet className="h-10 w-10 text-indigo-400 mx-auto mb-2" />
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">No Available Credits</h3>
+                    <p className="text-xs text-gray-500">
+                      There are currently no suppliers with available credit balances.
+                    </p>
+                  </div>
+                ) : filteredCreditSuppliers.length === 0 ? (
+                  <div className="text-center py-10 bg-white rounded-xl border border-dashed border-gray-200 p-6">
+                    <Search className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                    <h3 className="text-sm font-medium text-gray-900 mb-1">No matching suppliers found</h3>
+                    <p className="text-xs text-gray-500 mb-3">
+                      No supplier with available credit matches &ldquo;{creditSearchTerm}&rdquo;.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCreditSearchTerm("")}
+                      className="text-xs cursor-pointer"
+                    >
+                      Clear search
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    {filteredCreditSuppliers.map((supplier) => {
+                      const availableCredit = supplier.available_credit || supplier.supplier_credit || 0
+                      return (
+                        <Card
+                          key={supplier.id}
+                          className="border border-gray-200 shadow-2xs cursor-pointer hover:border-indigo-400 hover:shadow-md transition-all group bg-white"
+                          onClick={() => !isPurchaseManager && handleRefundCredit(supplier)}
+                        >
+                          <CardContent className="p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-gray-900 text-sm sm:text-base group-hover:text-indigo-600 transition-colors truncate">
+                                    {supplier.name}
+                                  </span>
+                                  <Badge variant="outline" className="text-[10px] font-semibold bg-gray-50 text-gray-600 border-gray-200">
+                                    #{supplier.id}
+                                  </Badge>
+                                </div>
+                                <div className="text-xs text-gray-500 mt-0.5 truncate">
+                                  {supplier.phone ? `${supplier.phone} · ` : ""}
+                                  {supplier.open_purchase_count || 0} open purchase{supplier.open_purchase_count === 1 ? "" : "s"}
+                                </div>
+                              </div>
+
+                              {/* Action Buttons */}
+                              <div className="flex flex-wrap gap-1 justify-end flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                                {(supplier.paid_amount || 0) > 0 && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2 text-xs border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                    onClick={() => handleOpenPaymentHistory({ id: supplier.id, name: supplier.name })}
+                                  >
+                                    <History className="h-3.5 w-3.5 mr-1 text-slate-500" />
+                                    Payments
+                                  </Button>
+                                )}
+                                {!isPurchaseManager && (
+                                  <Button
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs cursor-pointer font-medium"
+                                    onClick={() => handleRefundCredit(supplier)}
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                    Refund
+                                  </Button>
+                                )}
+                                {!isPurchaseManager && (supplier.balance_amount || 0) > 0.01 && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2.5 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 cursor-pointer font-medium"
+                                    onClick={() =>
+                                      handlePayCredit({
+                                        id: supplier.id,
+                                        name: supplier.name,
+                                        balance_amount: supplier.balance_amount || 0,
+                                        available_credit: availableCredit,
+                                      })
+                                    }
+                                  >
+                                    <CreditCard className="h-3.5 w-3.5 mr-1" />
+                                    Pay Credit
+                                  </Button>
+                                )}
+                                <LinkedPartyBanner
+                                  mode="supplier"
+                                  entityId={supplier.id}
+                                  userId={userId}
+                                  deviceId={userId}
+                                  variant="button"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Credit Summary Card */}
+                            <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 space-y-1.5">
+                              <div className="text-xs font-semibold text-indigo-800">Credit Summary</div>
+                              <div className="flex justify-between text-sm pt-0.5">
+                                <span className="font-medium text-indigo-900 flex items-center gap-1">
+                                  <Wallet className="h-3.5 w-3.5 text-indigo-600" />
+                                  Available credit
+                                </span>
+                                <span className="font-bold text-indigo-700">{formatCurrency(availableCredit)}</span>
+                              </div>
+                              <div className="flex justify-between text-xs text-gray-600 pt-1 border-t border-indigo-100">
+                                <span>Total purchases</span>
+                                <span className="font-medium text-gray-900">{formatCurrency(supplier.total_amount || 0)}</span>
+                              </div>
+                              <div className="flex justify-between text-xs text-gray-600">
+                                <span>Already paid</span>
+                                <span className="font-medium text-emerald-700">{formatCurrency(supplier.paid_amount || 0)}</span>
+                              </div>
+                              {(supplier.balance_amount || 0) > 0.01 && (
+                                <div className="flex justify-between text-xs pt-1 border-t border-indigo-100 text-emerald-800 font-medium">
+                                  <span>Still to pay</span>
+                                  <span>{formatCurrency(supplier.balance_amount || 0)}</span>
+                                </div>
+                              )}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
                   </div>
                 )}
               </div>
