@@ -124,7 +124,7 @@ export default function RefundAdvanceModal({
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {error && <FormAlert type="error" message={error} />}
 
             <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 flex items-center justify-between">
@@ -149,12 +149,22 @@ export default function RefundAdvanceModal({
                 id="refund-advance-amount"
                 type="number"
                 step="0.01"
-                min="0.01"
-                max={customer.advance_balance}
                 value={refundAmount}
-                onChange={(e) => setRefundAmount(e.target.value)}
-                required
+                onChange={(e) => {
+                  setRefundAmount(e.target.value)
+                  if (error) setError(null)
+                }}
+                className={
+                  Number(refundAmount) > customer.advance_balance + 0.001
+                    ? "border-red-500 focus-visible:ring-red-500"
+                    : undefined
+                }
               />
+              {Number(refundAmount) > customer.advance_balance + 0.001 && (
+                <p className="text-xs font-medium text-red-600">
+                  Refund amount cannot exceed available Advance Balance ({formatCurrency(customer.advance_balance)})
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">

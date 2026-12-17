@@ -21,11 +21,13 @@ import {
   Undo2,
   MessageCircle,
   Calendar,
+  RotateCcw,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import EditCustomerModal from "../customers/edit-customer-modal"
 import ViewCustomerModal from "../customers/view-customer-modal"
 import PayCustomerCreditModal from "../customers/pay-customer-credit-modal"
+import RefundAdvanceModal from "../customers/refund-advance-modal"
 import EditCustomerPaymentModal from "../customers/edit-customer-payment-modal"
 import CustomerPendingSalesModal from "../customers/customer-pending-sales-modal"
 import { useToast } from "@/components/ui/use-toast"
@@ -38,7 +40,9 @@ import {
   updateCustomer as updateCustomerAction,
   deleteCustomer as deleteCustomerAction,
   getCustomerSettlementSummaries,
+  getCustomerAdvanceBalances,
   type CustomerSettlementSummary,
+  type CustomerAdvanceSummary,
 } from "@/app/actions/customer-actions"
 import {
   deleteCustomerPayment,
@@ -120,7 +124,15 @@ export function CustomerTab({ userId, companyId }: { userId: number; companyId?:
   const currency = useSelector((state: RootState) => state.device.currency) || "AED"
   // Shared currency formatter, driven by the device/company currency (INR -> ₹, etc.)
   const formatCurrency = (amount: number) => formatMoney(Number(amount || 0), currency)
-  const [activeView, setActiveView] = useState<"customers" | "payments">("customers")
+  const [activeView, setActiveView] = useState<"customers" | "payments" | "advances">("customers")
+  const [advanceSearchTerm, setAdvanceSearchTerm] = useState("")
+  const [advanceBalances, setAdvanceBalances] = useState<CustomerAdvanceSummary[]>([])
+  const [isLoadingAdvances, setIsLoadingAdvances] = useState(false)
+  const [selectedCustomerForRefund, setSelectedCustomerForRefund] = useState<{
+    customer_id: number
+    customer_name: string
+    advance_balance: number
+  } | null>(null)
 
   // Initial load and background refresh
   useEffect(() => {
@@ -143,19 +155,27 @@ export function CustomerTab({ userId, companyId }: { userId: number; companyId?:
     if (!userId) return
     try {
       setIsLoadingSettlements(true)
-      const result = await getCustomerSettlementSummaries(userId, companyId || userId)
+      setIsLoadingAdvances(true)
+      const [result, advResult] = await Promise.all([
+        getCustomerSettlementSummaries(userId, companyId || userId),
+        getCustomerAdvanceBalances(userId, companyId || userId),
+      ])
       if (result.success) {
         setSettlements(result.data || [])
       } else {
         notifyError(toast, result.message || "Failed to load customer balances")
+      }
+      if (advResult.success) {
+        setAdvanceBalances(advResult.data || [])
       }
     } catch (error) {
       console.error("Load customer settlements error:", error)
       notifyError(toast, "Failed to load customer balances")
     } finally {
       setIsLoadingSettlements(false)
+      setIsLoadingAdvances(false)
     }
-  }, [userId, toast])
+  }, [userId, companyId, toast])
 
   useEffect(() => {
     loadSettlements()
@@ -164,6 +184,40 @@ export function CustomerTab({ userId, companyId }: { userId: number; companyId?:
   const settlementByCustomerId = useMemo(() => {
     return new Map(settlements.map((row) => [row.customer_id, row]))
   }, [settlements])
+
+  const advanceCustomers = useMemo(() => {
+    return advanceBalances.map((adv) => {
+      const settlement = settlementByCustomerId.get(adv.customer_id)
+      return {
+        ...adv,
+        total_billed: settlement?.total_billed ?? adv.total_billed,
+        already_received: settlement?.already_received ?? adv.already_received,
+        still_to_collect: settlement?.still_to_collect ?? adv.still_to_collect,
+        open_sale_count: settlement?.open_sale_count ?? adv.open_sale_count,
+      }
+    })
+  }, [advanceBalances, settlementByCustomerId])
+
+  const filteredAdvanceCustomers = useMemo(() => {
+    if (!advanceSearchTerm.trim()) return advanceCustomers
+    const term = advanceSearchTerm.toLowerCase().trim()
+    return advanceCustomers.filter(
+      (c) =>
+        c.customer_name?.toLowerCase().includes(term) ||
+        c.customer_phone?.toLowerCase().includes(term) ||
+        String(c.customer_id).includes(term)
+    )
+  }, [advanceCustomers, advanceSearchTerm])
+
+  const advanceTotals = useMemo(() => {
+    return advanceCustomers.reduce(
+      (acc, c) => ({
+        totalAdvance: acc.totalAdvance + Number((c as any).advance_balance || 0),
+        stillToCollect: acc.stillToCollect + Number(c.still_to_collect || 0),
+      }),
+      { totalAdvance: 0, stillToCollect: 0 }
+    )
+  }, [advanceCustomers])
 
   const settlementTotals = useMemo(() => {
     return settlements.reduce(
@@ -459,6 +513,7 @@ return (
           {([
             { id: "customers", label: "Customers" },
             { id: "payments", label: "Customer Payments" },
+            { id: "advances", label: `Advance Balances${advanceCustomers.length > 0 ? ` (${advanceCustomers.length})` : ""}` },
           ] as const).map((view) => (
             <button
               key={view.id}
@@ -896,6 +951,197 @@ return (
     </div>
     )}
 
+    {activeView === "advances" && (
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200 shadow-2xs">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900">Advance Balances</h2>
+            <p className="text-xs sm:text-sm text-gray-500">
+              Showing customers with available advance credit balances
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full bg-gray-50 text-gray-700 px-3 py-1 border border-gray-200">
+              Customers: {advanceCustomers.length}
+            </span>
+            <span className="rounded-full bg-indigo-50 text-indigo-700 px-3 py-1 font-semibold border border-indigo-200">
+              Total advance balance: {formatCurrency(advanceTotals.totalAdvance)}
+            </span>
+            {advanceTotals.stillToCollect > 0 && (
+              <span className="rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 border border-emerald-200">
+                Still to collect: {formatCurrency(advanceTotals.stillToCollect)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4 flex-shrink-0" />
+          <Input
+            placeholder="Search advance balances by name, phone, or email..."
+            value={advanceSearchTerm}
+            onChange={(e) => setAdvanceSearchTerm(e.target.value)}
+            className="pl-10 pr-10 text-sm bg-white"
+          />
+          {advanceSearchTerm && (
+            <button
+              onClick={() => setAdvanceSearchTerm("")}
+              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+              title="Clear search"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {advanceSearchTerm && (
+          <div className="text-xs text-gray-500">
+            Found {filteredAdvanceCustomers.length} matching {filteredAdvanceCustomers.length === 1 ? "customer" : "customers"}
+          </div>
+        )}
+
+        {isLoadingAdvances && advanceCustomers.length === 0 ? (
+          <div className="py-12 text-center text-gray-500">
+            <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2 text-blue-600" />
+            <span>Loading advance balances...</span>
+          </div>
+        ) : advanceCustomers.length === 0 ? (
+          <div className="py-12 text-center bg-white rounded-xl border border-dashed border-gray-200 p-6">
+            <Wallet className="h-10 w-10 text-indigo-400 mx-auto mb-2" />
+            <h3 className="text-sm font-semibold text-gray-900 mb-1">No Advance Balances</h3>
+            <p className="text-xs text-gray-500">
+              There are currently no customers with available advance balances.
+            </p>
+          </div>
+        ) : filteredAdvanceCustomers.length === 0 ? (
+          <div className="text-center py-10 bg-white rounded-xl border border-dashed border-gray-200 p-6">
+            <Search className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+            <h3 className="text-sm font-medium text-gray-900 mb-1">No matching customers found</h3>
+            <p className="text-xs text-gray-500 mb-3">
+              No customer with advance balance matches &ldquo;{advanceSearchTerm}&rdquo;.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAdvanceSearchTerm("")}
+              className="text-xs cursor-pointer"
+            >
+              Clear search
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            {filteredAdvanceCustomers.map((customer) => {
+              const advanceBalance = Number((customer as any).advance_balance || 0)
+              return (
+                <Card
+                  key={customer.customer_id}
+                  className="border border-gray-200 shadow-2xs cursor-pointer hover:border-indigo-400 hover:shadow-md transition-all group bg-white"
+                  onClick={() =>
+                    setSelectedCustomerForRefund({
+                      customer_id: customer.customer_id,
+                      customer_name: customer.customer_name,
+                      advance_balance: advanceBalance,
+                    })
+                  }
+                >
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-gray-900 text-sm sm:text-base group-hover:text-indigo-600 transition-colors truncate">
+                            {customer.customer_name}
+                          </span>
+                          <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
+                            #{customer.customer_id}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 mt-0.5 truncate">
+                          {customer.customer_phone ? `${customer.customer_phone} · ` : ""}
+                          {customer.open_sale_count || 0} open sale{customer.open_sale_count === 1 ? "" : "s"}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1 justify-end flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {(customer.already_received || 0) > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            onClick={() => setPaymentHistoryCustomer(customer)}
+                          >
+                            <History className="h-3.5 w-3.5 mr-1 text-slate-500" />
+                            Payments
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          className="h-7 px-2.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs cursor-pointer font-medium"
+                          onClick={() =>
+                            setSelectedCustomerForRefund({
+                              customer_id: customer.customer_id,
+                              customer_name: customer.customer_name,
+                              advance_balance: advanceBalance,
+                            })
+                          }
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                          Refund
+                        </Button>
+                        {customer.still_to_collect > 0.01 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 cursor-pointer font-medium"
+                            onClick={() => handleCollectCustomer(customer)}
+                          >
+                            <CreditCard className="h-3.5 w-3.5 mr-1" />
+                            Collect
+                          </Button>
+                        )}
+                        <LinkedPartyBanner
+                          mode="customer"
+                          entityId={customer.customer_id}
+                          userId={userId}
+                          deviceId={companyId || userId}
+                          variant="button"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 space-y-1.5">
+                      <div className="text-xs font-semibold text-indigo-800">Advance Summary</div>
+                      <div className="flex justify-between text-sm pt-0.5">
+                        <span className="font-medium text-indigo-900 flex items-center gap-1">
+                          <Wallet className="h-3.5 w-3.5 text-indigo-600" />
+                          Advance balance
+                        </span>
+                        <span className="font-bold text-indigo-700">{formatCurrency(advanceBalance)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-gray-600 pt-1 border-t border-indigo-100">
+                        <span>Total sales</span>
+                        <span className="font-medium text-gray-900">{formatCurrency(customer.total_billed || 0)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-gray-600">
+                        <span>Already paid</span>
+                        <span className="font-medium text-emerald-700">{formatCurrency(customer.already_received || 0)}</span>
+                      </div>
+                      {customer.still_to_collect > 0.01 && (
+                        <div className="flex justify-between text-xs pt-1 border-t border-indigo-100 text-emerald-800 font-medium">
+                          <span>Still to collect</span>
+                          <span>{formatCurrency(customer.still_to_collect || 0)}</span>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )}
+
     {/* Add Customer Modal - Responsive */}
     <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
       <DialogContent className="sm:max-w-md w-[95vw] max-w-[95vw] sm:w-full rounded-lg">
@@ -1022,6 +1268,21 @@ return (
         companyId={companyId || userId}
         initialSaleId={selectedCustomerForPayment.initialSaleId}
         initialAmount={selectedCustomerForPayment.initialAmount}
+      />
+    )}
+
+    {selectedCustomerForRefund && (
+      <RefundAdvanceModal
+        isOpen={!!selectedCustomerForRefund}
+        onClose={() => setSelectedCustomerForRefund(null)}
+        onSuccess={() => {
+          setSelectedCustomerForRefund(null)
+          void loadSettlements()
+          void fetchCustomers(reduxSearchTerm, !reduxShowingLimited)
+        }}
+        customer={selectedCustomerForRefund}
+        userId={userId}
+        deviceId={userId}
       />
     )}
 

@@ -200,7 +200,7 @@ export default function RefundCreditModal({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4">
               {/* Financial Summary Breakdown */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-center">
@@ -261,15 +261,24 @@ export default function RefundCreditModal({
                     id="refundAmount"
                     type="number"
                     step="0.01"
-                    min="0.01"
-                    max={availableCredit}
                     placeholder="0.00"
                     value={refundAmount}
-                    onChange={(e) => setRefundAmount(e.target.value)}
-                    className="pl-14 h-10 font-bold text-base border-gray-300 focus:border-amber-500"
-                    required
+                    onChange={(e) => {
+                      setRefundAmount(e.target.value)
+                      if (error) setError(null)
+                    }}
+                    className={`pl-14 h-10 font-bold text-base ${
+                      Number(refundAmount) > availableCredit + 0.001
+                        ? "border-red-500 focus-visible:ring-red-500"
+                        : "border-gray-300 focus:border-amber-500"
+                    }`}
                   />
                 </div>
+                {Number(refundAmount) > availableCredit + 0.001 && (
+                  <p className="text-xs font-medium text-red-600">
+                    Refund amount cannot exceed available refundable credit ({formatCurrency(availableCredit)})
+                  </p>
+                )}
               </div>
 
               {/* Row: Payment Method & Date */}
