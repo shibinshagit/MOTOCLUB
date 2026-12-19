@@ -1175,7 +1175,7 @@ export function JobCardForm({
               ? p.productObj.variants.find((v: any) => Number(v.id) === Number(p.variantId))
               : null
             const availableStock = Number(
-              matchedVariant?.stock ?? p.stock ?? p.productObj?.stock ?? 0
+              matchedVariant?.stock ?? p.productObj?.stock ?? 0
             )
             const requestedQty = Number(p.quantity) || 0
             if (requestedQty > availableStock) {
