@@ -8,6 +8,7 @@ import { getStaffSession } from "@/lib/staff-session"
 import { recordPurchaseTransaction, recordPurchaseAdjustment, deletePurchaseTransaction } from "./simplified-accounting"
 import { getSupplierCreditSummary } from "./supplier-payment-actions"
 import { adjustDeviceProductStock } from "@/lib/inventory-service"
+import { syncActiveBatchCost } from "@/lib/inventory-ledger"
 import { allocatePurchaseCosts } from "@/lib/purchase-courier"
 import { getDeviceCompanyId } from "@/lib/device-company"
 import { ensureDateTime } from "@/lib/utils"
@@ -811,24 +812,6 @@ export async function createPurchase(formData: FormData) {
 
         const isDropship = (purchaseType || "").toLowerCase() === "dropship"
 
-        if (!isDropship) {
-          if (variantId) {
-            await tx`
-              UPDATE product_variants
-              SET cost_price = ${unitAcquisitionCost},
-                  wholesale_price = ${unitAcquisitionCost}
-              WHERE id = ${variantId}
-            `
-          }
-
-          await tx`
-            UPDATE products
-            SET wholesale_price = ${unitAcquisitionCost},
-                updated_at = NOW()
-            WHERE id = ${item.product_id}
-          `
-        }
-
         // Every purchase MUST create a NEW BATCH — never reuse or merge (Stock purchases only).
         let batchId: number | null = null;
         if (!isDropship && isDelivered && !isCancelled) {
@@ -843,6 +826,7 @@ export async function createPurchase(formData: FormData) {
             ) RETURNING id
           `;
           batchId = newBatch[0].id;
+          await syncActiveBatchCost(tx, item.product_id, variantId);
         }
         item.variant_id = variantId;
         item.batch_id = batchId;
@@ -1047,20 +1031,6 @@ export async function markPurchaseDelivered(purchaseId: number, deviceId: number
         if (quantity <= 0) continue
         if (!item.product_variant_id) throw new Error(`Purchase item ${item.id} has no variant`)
 
-        // Update variant reference costs
-        await tx`
-          UPDATE product_variants
-          SET cost_price = ${unitAcquisitionCost}, wholesale_price = ${unitAcquisitionCost}
-          WHERE id = ${item.product_variant_id}
-        `
-
-        await tx`
-          UPDATE products
-          SET wholesale_price = ${unitAcquisitionCost},
-              updated_at = NOW()
-          WHERE id = ${item.product_id}
-        `
-
         let batchId = item.batch_id ? Number(item.batch_id) : null
         if (batchId) {
           const existingBatch = await tx`
@@ -1107,6 +1077,7 @@ export async function markPurchaseDelivered(purchaseId: number, deviceId: number
             WHERE id = ${item.id}
           `
         }
+        await syncActiveBatchCost(tx, item.product_id, item.product_variant_id)
         let remainingQty = quantity
         if (remainingQty > 0 && item.product_variant_id) {
           const negBatches = await tx`
@@ -1349,21 +1320,6 @@ export async function updatePurchase(formData: FormData) {
         let batchId: number | null = item.batch_id ? Number(item.batch_id) : null;
 
         if (!isDropship) {
-          if (variantId) {
-            await tx`
-              UPDATE product_variants
-              SET cost_price = ${unitAcquisitionCost}, wholesale_price = ${unitAcquisitionCost}
-              WHERE id = ${variantId}
-            `
-          }
-
-          await tx`
-            UPDATE products
-            SET wholesale_price = ${unitAcquisitionCost},
-                updated_at = NOW()
-            WHERE id = ${item.product_id}
-          `
-
           // Resolve Batch: reuse existing batch for this purchase item/product to avoid duplicate batches
           if (batchId) {
             const existingBatch = await tx`
@@ -1547,6 +1503,9 @@ export async function updatePurchase(formData: FormData) {
             ${pTaxPct}, ${pTaxAmt}, ${pLineTotal}, ${item.item_courier_charge}, ${item.item_discount_amount}, ${item.unit_acquisition_cost}
           )
         `
+        if (!isDropship && (shouldAddStock || wasStockAdded)) {
+          await syncActiveBatchCost(tx, item.product_id, pVariantId)
+        }
       }
 
       const oldCourierCharge = Number(currentPurchase[0]?.courier_charge) || 0
