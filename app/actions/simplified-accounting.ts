@@ -1287,7 +1287,7 @@ export async function getPendingCourierPurchases(deviceId: number) {
         SELECT reference_id FROM financial_transactions
         WHERE device_id = ${deviceId}
           AND reference_type = 'sale'
-          AND reference_id IN ${sql(linkedSaleIds)}
+          AND reference_id = ANY(${linkedSaleIds})
           AND transaction_type = 'sale_shipping'
           AND debit_amount > 0
           AND description ILIKE '%Courier charge%'
