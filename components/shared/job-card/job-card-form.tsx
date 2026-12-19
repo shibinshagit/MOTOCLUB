@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Plus, Trash2, CheckCircle2, User, Phone, MapPin, Loader2 } from "lucide-react"
+import { Plus, Trash2, CheckCircle2, User, Phone, MapPin, Loader2, AlertCircle } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { useSelector } from "react-redux"
 import { selectDeviceId, selectDeviceCurrency } from "@/store/slices/deviceSlice"
@@ -1165,6 +1165,38 @@ export function JobCardForm({
           </CardContent>
         </Card>
       </div>
+
+      {/* Stock Warning Banner */}
+      {(() => {
+        const warnings = products
+          .filter((p) => p.productId != null)
+          .map((p) => {
+            const matchedVariant = p.variantId && Array.isArray(p.productObj?.variants)
+              ? p.productObj.variants.find((v: any) => Number(v.id) === Number(p.variantId))
+              : null
+            const availableStock = Number(
+              matchedVariant?.stock ?? p.stock ?? p.productObj?.stock ?? 0
+            )
+            const requestedQty = Number(p.quantity) || 0
+            if (requestedQty > availableStock) {
+              return `Insufficient stock (${availableStock} available) for ${p.productName || "product"}. Overselling allowed.`
+            }
+            return null
+          })
+          .filter(Boolean) as string[]
+
+        if (warnings.length === 0) return null
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex flex-col gap-1">
+            {warnings.map((msg, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>{msg}</span>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
 
       {/* Products Section */}
       <Card className="shadow-sm border-gray-200">
