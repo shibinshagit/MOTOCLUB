@@ -14,6 +14,7 @@ import { getAuthoritativeProfitSummary, type AuthoritativeProfitSummary } from "
 import { applyStockTransition, getSaleStockLines, applyStockDelta } from "@/lib/sale-stock"
 import { allocatePurchaseCosts } from "@/lib/purchase-courier"
 import { getDeviceCompanyId } from "@/lib/device-company"
+import { syncActiveBatchCost } from "@/lib/inventory-ledger"
 
 function getShippingAmounts(shipping: ReturnType<typeof normalizeSaleShippingInput>) {
   if (shipping.fulfillment_type !== "ship") {
@@ -340,6 +341,7 @@ export async function updateProductStock(
       }
     }
 
+    await syncActiveBatchCost(query, productId, variantId || null)
     return { success: true, message: "Stock updated successfully" }
   } catch (error) {
     console.error(`Error updating stock for product ${productId}:`, error)

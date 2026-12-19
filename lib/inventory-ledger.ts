@@ -32,7 +32,7 @@ export async function applyBatchLedgerMovement(
   `
   const batch = batches[0]
   if (!batch || Number(batch.product_id) !== input.productId ||
-      (input.variantId != null && Number(batch.product_variant_id) !== Number(input.variantId))) {
+    (input.variantId != null && Number(batch.product_variant_id) !== Number(input.variantId))) {
     throw new Error("Batch does not belong to the selected product variant")
   }
 
@@ -64,5 +64,90 @@ export async function applyBatchLedgerMovement(
       ${input.referenceId || null}, ${input.referenceType || null}, ${input.notes || ""},
       ${input.createdBy}, ${input.deviceId}
     )
+  `
+}
+
+/**
+ * Syncs product_variants (cost_price, wholesale_price) and products (wholesale_price)
+ * to the oldest active FIFO batch that still has positive stock.
+ * Falls back to the most recent batch's cost_price if all batches are <= 0.
+ */
+export async function syncActiveBatchCost(
+  query: any,
+  productId: number,
+  variantId: number | null,
+) {
+  const activeBatches = variantId != null
+    ? await query`
+        SELECT pb.cost_price
+        FROM product_batches pb
+        WHERE pb.product_id = ${productId}
+          AND pb.product_variant_id = ${variantId}
+          AND pb.status = 'active'
+          AND COALESCE((
+            SELECT SUM(pbds.stock)
+            FROM product_batch_device_stock pbds
+            WHERE pbds.batch_id = pb.id
+          ), 0) > 0
+        ORDER BY pb.created_at ASC, pb.id ASC
+        LIMIT 1
+      `
+    : await query`
+        SELECT pb.cost_price
+        FROM product_batches pb
+        WHERE pb.product_id = ${productId}
+          AND pb.status = 'active'
+          AND COALESCE((
+            SELECT SUM(pbds.stock)
+            FROM product_batch_device_stock pbds
+            WHERE pbds.batch_id = pb.id
+          ), 0) > 0
+        ORDER BY pb.created_at ASC, pb.id ASC
+        LIMIT 1
+      `
+
+  let targetCost = activeBatches[0]?.cost_price
+
+  if (targetCost == null) {
+    const latestBatches = variantId != null
+      ? await query`
+          SELECT cost_price
+          FROM product_batches
+          WHERE product_id = ${productId}
+            AND product_variant_id = ${variantId}
+            AND status != 'inactive'
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1
+        `
+      : await query`
+          SELECT cost_price
+          FROM product_batches
+          WHERE product_id = ${productId}
+            AND status != 'inactive'
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1
+        `
+    targetCost = latestBatches[0]?.cost_price
+  }
+
+  if (targetCost == null) return
+
+  const numericCost = Number(targetCost)
+  if (!Number.isFinite(numericCost)) return
+
+  if (variantId != null) {
+    await query`
+      UPDATE product_variants
+      SET cost_price = ${numericCost},
+          wholesale_price = ${numericCost}
+      WHERE id = ${variantId}
+    `
+  }
+
+  await query`
+    UPDATE products
+    SET wholesale_price = ${numericCost},
+        updated_at = NOW()
+    WHERE id = ${productId}
   `
 }
