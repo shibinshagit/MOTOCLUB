@@ -18,6 +18,12 @@ async function generatePasswordHash(password: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+function normalizeUserType(userType?: string): "staff" | "external" | "tester" {
+  if (userType === "external") return "external"
+  if (userType === "tester") return "tester"
+  return "staff"
+}
+
 function normalizeStaffRole(role?: string): "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics" {
   if (role === "admin") return "admin"
   if (role === "partner") return "partner"
@@ -162,6 +168,9 @@ export async function updateStaff(
         : null
 
     const role = normalizeStaffRole(staffData.role)
+    const userType = (staffData as { userType?: string }).userType !== undefined
+      ? normalizeUserType((staffData as { userType?: string }).userType)
+      : undefined
     const restrictedPages = normalizeRestrictedPages(staffData.restrictedPages)
     const restrictedValues = normalizeRestrictedValuesForUpdate(role, staffData.restrictedValues)
     const isActive = staffData.isActive !== false
@@ -198,6 +207,11 @@ export async function updateStaff(
         is_active = ${isActive},
         staff_password_hash = COALESCE(${newPasswordHash}, staff_password_hash),
         linked_partner_id = ${staffData.linkedPartnerId || null},
+        user_type = COALESCE(${userType ?? null}, user_type),
+        staff_since = CASE
+          WHEN ${userType ?? null} = 'staff' AND COALESCE(user_type, 'staff') != 'staff' THEN NOW()
+          ELSE staff_since
+        END,
         updated_at = NOW()
       WHERE id = ${staffId} AND device_id = ${staffData.deviceId}
       RETURNING *
@@ -277,6 +291,7 @@ export async function addStaff(staffData: {
   password: string
   isActive?: boolean
   linkedPartnerId?: number | null
+  userType?: "staff" | "external" | "tester"
 }) {
   try {
     // Validate required IDs
@@ -297,18 +312,21 @@ export async function addStaff(staffData: {
     const isActive = staffData.isActive !== false
 
     const role = normalizeStaffRole(staffData.role)
+    const userType = normalizeUserType(staffData.userType)
     const restrictedPages = normalizeRestrictedPages(staffData.restrictedPages)
     const restrictedValues = normalizeRestrictedValues(role, staffData.restrictedValues)
 
     const result = await sql`
       INSERT INTO staff (
-        name, phone, email, role, restricted_pages, restricted_values, position, salary, salary_date, joined_on, 
+        name, phone, email, role, user_type, staff_since, restricted_pages, restricted_values, position, salary, salary_date, joined_on, 
         age, id_card_number, address, device_id, created_by, is_active, staff_password_hash, linked_partner_id
       ) VALUES (
         ${staffData.name},
         ${staffData.phone},
         ${staffData.email || null},
         ${role},
+        ${userType},
+        ${userType === "staff" ? new Date().toISOString() : null},
         ${JSON.stringify(restrictedPages)}::jsonb,
         ${JSON.stringify(restrictedValues)}::jsonb,
         ${staffData.position},

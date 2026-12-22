@@ -33,6 +33,7 @@ type StaffMember = {
   phone: string
   email?: string
   role?: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
+  user_type?: "staff" | "external" | "tester"
   restricted_pages?: StaffPageId[] | string[] | null
   restricted_values?: StaffValueRestriction[] | string[] | null
   position: string
@@ -53,6 +54,7 @@ type StaffFormState = {
   phone: string
   email: string
   role: "admin" | "staff" | "partner" | "purchase_manager" | "logistics" | "media_manager" | "viewer" | "analytics"
+  userType: "staff" | "external" | "tester"
   restrictedPages: StaffPageId[]
   restrictedValues: StaffValueRestriction[]
   position: string
@@ -73,6 +75,7 @@ const emptyForm: StaffFormState = {
   phone: "",
   email: "",
   role: "staff",
+  userType: "staff",
   restrictedPages: [],
   restrictedValues: [...DEFAULT_STAFF_VALUE_RESTRICTIONS],
   position: "",
@@ -203,6 +206,7 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
       phone: member.phone || "",
       email: member.email || "",
       role: member.role === "partner" ? "partner" : member.role === "admin" ? "admin" : member.role === "purchase_manager" ? "purchase_manager" : member.role === "logistics" ? "logistics" : member.role === "media_manager" ? "media_manager" : member.role === "viewer" ? "viewer" : member.role === "analytics" ? "analytics" : "staff",
+      userType: member.user_type === "external" ? "external" : member.user_type === "tester" ? "tester" : "staff",
       restrictedPages: (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager" || member.role === "viewer" || member.role === "analytics") ? [] : parseStringArray<StaffPageId>(member.restricted_pages),
       restrictedValues:
         (member.role === "admin" || member.role === "partner" || member.role === "purchase_manager" || member.role === "logistics" || member.role === "media_manager" || member.role === "viewer" || member.role === "analytics")
@@ -285,6 +289,7 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
         password: form.password.trim() || undefined,
         isActive: form.isActive,
         linkedPartnerId: form.linkedPartnerId ? Number(form.linkedPartnerId) : null,
+        userType: form.userType,
       }
 
       // Handle auto-create new courier service if specified
@@ -592,6 +597,31 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
               />
             </div>
 
+          </div>
+
+          <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50/70 p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <Label className={ADMIN_DIALOG_LABEL_CLASS}>User Type (HR & Payroll Classification)</Label>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  External Partners &amp; Testers can log in and use their role, but are excluded from Attendance, Salary, and Staff counts.
+                </p>
+              </div>
+              <select
+                value={form.userType}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    userType: e.target.value as "staff" | "external" | "tester",
+                  }))
+                }
+                className={`h-10 w-full sm:w-56 rounded-md border px-3 text-sm ${ADMIN_DIALOG_INPUT_CLASS}`}
+              >
+                <option value="staff">Company Staff</option>
+                <option value="external">External Partner</option>
+                <option value="tester">Tester / QA</option>
+              </select>
+            </div>
           </div>
 
           {form.role === "partner" && (

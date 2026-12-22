@@ -1852,6 +1852,8 @@ async function migrate() {
     await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_linked_supplier_id ON customers(linked_supplier_id) WHERE linked_supplier_id IS NOT NULL;`
     await sql`ALTER TABLE staff_attendance ADD COLUMN IF NOT EXISTS break_minutes INTEGER DEFAULT 0;`
     await sql`ALTER TABLE staff_attendance ADD COLUMN IF NOT EXISTS breaks JSONB DEFAULT '[]'::jsonb;`
+    await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS user_type VARCHAR(20) NOT NULL DEFAULT 'staff';`
+    await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS staff_since TIMESTAMPTZ;`
     await sql`
       CREATE TABLE IF NOT EXISTS attendance_requests (
         id SERIAL PRIMARY KEY,

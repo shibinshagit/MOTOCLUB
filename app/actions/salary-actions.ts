@@ -173,11 +173,11 @@ export async function getStaffPayrollSummary(
       effectiveEndDate = eDate.toISOString().slice(0, 10)
     }
 
-    // Fetch active staff for device
+    // Fetch active company staff for device (exclude external partners and testers)
     const staffMembers = await sql`
       SELECT id, name, phone, email, role, position, salary, salary_date, joined_on, is_active
       FROM staff
-      WHERE device_id = ${deviceId} AND is_active = true
+      WHERE device_id = ${deviceId} AND is_active = true AND COALESCE(user_type, 'staff') = 'staff'
       ORDER BY name ASC
     `
 
