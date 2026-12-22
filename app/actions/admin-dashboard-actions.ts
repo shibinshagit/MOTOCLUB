@@ -814,6 +814,7 @@ export async function getAdminDashboardData(query: AdminDashboardQuery) {
           ) as today_logins
         FROM staff
         WHERE (${effectiveDeviceId === 0} OR device_id = ${effectiveDeviceId})
+          AND COALESCE(user_type, 'staff') = 'staff'
       `,
       sql`
         SELECT 
@@ -828,6 +829,7 @@ export async function getAdminDashboardData(query: AdminDashboardQuery) {
           ) as last_login
         FROM staff s
         WHERE (${effectiveDeviceId === 0} OR s.device_id = ${effectiveDeviceId})
+          AND COALESCE(s.user_type, 'staff') = 'staff'
         ORDER BY s.name ASC
       `,
     ])
