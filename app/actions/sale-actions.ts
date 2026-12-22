@@ -2911,18 +2911,30 @@ export async function addSale(saleData: any) {
       const hasCostColumn = true
       const hasNotesColumn = true
 
+      // Compute weighted average unit cost from FIFO batch allocations for batch-managed products
+      let resolvedItemCost = Number(item.cost || 0)
+      if (!isService && isBatchManaged && allocations.length > 0 && Number(item.quantity) > 0) {
+        const totalAllocatedCost = allocations.reduce(
+          (sum, alloc) => sum + Number(alloc.quantity || 0) * Number(alloc.costPrice ?? item.cost ?? 0),
+          0
+        )
+        if (totalAllocatedCost > 0) {
+          resolvedItemCost = Number((totalAllocatedCost / Number(item.quantity)).toFixed(4))
+        }
+      }
+
       try {
         let itemResult
         if (hasCostColumn && hasNotesColumn) {
           itemResult = await sql`
             INSERT INTO sale_items (sale_id, product_id, product_variant_id, batch_id, quantity, price, cost, notes)
-            VALUES (${saleId}, ${item.productId}, ${variantId || null}, ${requestedBatchId || null}, ${item.quantity}, ${item.price}, ${item.cost || 0}, ${item.notes || ""})
+            VALUES (${saleId}, ${item.productId}, ${variantId || null}, ${requestedBatchId || null}, ${item.quantity}, ${item.price}, ${resolvedItemCost}, ${item.notes || ""})
             RETURNING *
           `
         } else if (hasCostColumn) {
           itemResult = await sql`
             INSERT INTO sale_items (sale_id, product_id, product_variant_id, batch_id, quantity, price, cost)
-            VALUES (${saleId}, ${item.productId}, ${variantId || null}, ${requestedBatchId || null}, ${item.quantity}, ${item.price}, ${item.cost || 0})
+            VALUES (${saleId}, ${item.productId}, ${variantId || null}, ${requestedBatchId || null}, ${item.quantity}, ${item.price}, ${resolvedItemCost})
             RETURNING *
           `
         } else {
@@ -3864,6 +3876,17 @@ export async function updateSale(saleData: any) {
             }
           }
           
+          if (targetQty > 0 && isBatchManaged && allocations.length > 0) {
+            const totalAllocatedCost = allocations.reduce(
+              (sum: number, alloc: any) => sum + Number(alloc.quantity || 0) * Number(alloc.costPrice ?? item.cost ?? 0),
+              0
+            )
+            if (totalAllocatedCost > 0) {
+              const resolvedItemCost = Number((totalAllocatedCost / targetQty).toFixed(4))
+              await tx`UPDATE sale_items SET cost = ${resolvedItemCost} WHERE id = ${insertedItemId}`
+            }
+          }
+
           for (const alloc of allocations) {
             if (alloc.quantity <= 0 || !alloc.batchId) continue;
             const batch = await tx`
