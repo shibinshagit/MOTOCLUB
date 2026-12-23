@@ -93,6 +93,49 @@ export interface JobCardInput {
 }
 
 
+async function resolveFifoBatchUnitCost(
+  tx: any,
+  deviceId: number,
+  productId: number,
+  variantId: number | null,
+  quantity: number,
+  fallbackCost: number
+): Promise<number> {
+  const qty = Number(quantity || 0)
+  if (qty <= 0 || !variantId) return Number(fallbackCost || 0)
+
+  const prodRows = await tx`SELECT is_batch_managed FROM products WHERE id = ${productId}`
+  if (!prodRows[0]?.is_batch_managed) {
+    return Number(fallbackCost || 0)
+  }
+
+  const availableBatches = await tx`
+    SELECT pb.id, pbds.stock, pb.cost_price
+    FROM product_batch_device_stock pbds
+    JOIN product_batches pb ON pb.id = pbds.batch_id
+    WHERE pb.product_variant_id = ${variantId}
+      AND pbds.device_id = ${deviceId}
+      AND pbds.stock > 0
+    ORDER BY pb.manufacture_date ASC NULLS LAST, pb.created_at ASC
+  `
+
+  let remainingQty = qty
+  let totalCost = 0
+  for (const batch of availableBatches) {
+    if (remainingQty <= 0) break
+    const stockAvailable = Number(batch.stock || 0)
+    const takeQty = Math.min(remainingQty, stockAvailable)
+    totalCost += takeQty * Number(batch.cost_price || 0)
+    remainingQty -= takeQty
+  }
+
+  if (remainingQty > 0) {
+    totalCost += remainingQty * Number(fallbackCost || 0)
+  }
+
+  return Number((totalCost / qty).toFixed(4))
+}
+
 export async function createJobCard(input: JobCardInput) {
   try {
     let deviceId: number
@@ -402,8 +445,18 @@ export async function createJobCard(input: JobCardInput) {
       }
 
       // 5. Insert Sale Items (validated; variant and batch are stored so stock moves against the right rows)
+      let computedTotalCost = 0
       for (const p of input.products) {
         const line = await resolveJobCardLine(tx, deviceId, p)
+        const resolvedUnitCost = await resolveFifoBatchUnitCost(
+          tx,
+          deviceId,
+          p.productId,
+          line.variantId,
+          line.quantity,
+          p.costPrice
+        )
+        computedTotalCost += resolvedUnitCost * line.quantity
         await tx`
           INSERT INTO sale_items (
             sale_id,
@@ -420,10 +473,11 @@ export async function createJobCard(input: JobCardInput) {
             ${line.batchId},
             ${line.quantity},
             ${p.price},
-            ${p.costPrice}
+            ${resolvedUnitCost}
           )
         `
       }
+      await tx`UPDATE sales SET total_cost = ${Number(computedTotalCost.toFixed(2))} WHERE id = ${saleId}`
 
       // Deduct stock for all products immediately on Job Card creation
       await applyStockTransition(
@@ -805,8 +859,18 @@ export async function updateJobCard(id: number, input: any) {
 
       await tx`DELETE FROM sale_items WHERE sale_id = ${id}`
 
+      let updatedTotalCost = 0
       for (const p of input.products) {
         const line = await resolveJobCardLine(tx, saleDeviceId, p)
+        const resolvedUnitCost = await resolveFifoBatchUnitCost(
+          tx,
+          saleDeviceId,
+          p.productId,
+          line.variantId,
+          line.quantity,
+          p.costPrice
+        )
+        updatedTotalCost += resolvedUnitCost * line.quantity
         await tx`
           INSERT INTO sale_items (
             sale_id,
@@ -823,10 +887,11 @@ export async function updateJobCard(id: number, input: any) {
             ${line.batchId},
             ${line.quantity},
             ${p.price},
-            ${p.costPrice}
+            ${resolvedUnitCost}
           )
         `
       }
+      await tx`UPDATE sales SET total_cost = ${Number(updatedTotalCost.toFixed(2))} WHERE id = ${id}`
 
       // Only the difference moves: extra units are deducted, removed units restored, unchanged lines untouched
       if (stockDeducted && beforeLines) {
