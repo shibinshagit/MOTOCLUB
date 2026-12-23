@@ -353,23 +353,6 @@ export default function ReturnPurchaseModal({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
                 <div className="space-y-3">
                   <div>
-                    <Label className="text-xs font-medium text-slate-700">Refund Payment Method</Label>
-                    <Select value={refundPaymentMethod} onValueChange={setRefundPaymentMethod}>
-                      <SelectTrigger className="mt-1 h-9 bg-white text-xs">
-                        <SelectValue placeholder="Select method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Cash">Cash</SelectItem>
-                        <SelectItem value="UPI">UPI / GPay / PhonePe</SelectItem>
-                        <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                        <SelectItem value="Card">Credit / Debit Card</SelectItem>
-                        <SelectItem value="supplier Credit">supplier Account Balance</SelectItem>
-                        <SelectItem value="Cheque">Cheque</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
                     <Label className="text-xs font-medium text-slate-700">Reason / Return Notes (Optional)</Label>
                     <Input
                       placeholder="e.g. Defective product / supplier changed mind"
@@ -520,10 +503,6 @@ export default function ReturnPurchaseModal({
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-center">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Actual Refund</p>
                   <p className="mt-1 text-base font-bold text-amber-900">{formatCurrency(parsedRefundAmount)}</p>
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-white p-3 text-center col-span-2 sm:col-span-1">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Payment Method</p>
-                  <p className="mt-1 text-sm font-bold text-slate-800">{refundPaymentMethod}</p>
                 </div>
               </div>
             </div>

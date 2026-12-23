@@ -1151,9 +1151,9 @@ const getMoneyFlowAmount = (transaction: any) => {
     return -Math.abs(debit || totalAmount || received)
   }
 
-  // Purchase returns & cancel refunds - refunds received from suppliers
+  // Purchase returns & cancel refunds - only count actual cash/bank refund received (credit or received), not Available Credit
   if (type === 'purchase_return' || type === 'purchase_cancel_refund' || description.toLowerCase().includes('purchase return') || description.toLowerCase().includes('cancel refund')) {
-    return Math.abs(credit || received || totalAmount)
+    return Math.abs(credit || received || 0)
   }
 
   // Expenses & Salaries & Advances
@@ -1332,11 +1332,19 @@ const getMoneyFlowInfo = (transaction: any) => {
 
   // Purchase returns & cancel refunds
   if (type === 'purchase_return' || type === 'purchase_cancel_refund' || description.toLowerCase().includes('purchase return') || description.toLowerCase().includes('cancel refund')) {
+    if (Math.abs(flowAmount) === 0) {
+      return {
+        type: 'none',
+        text: 'No Cash Flow',
+        color: 'text-slate-500',
+        amount: 0
+      }
+    }
     return {
       type: 'in',
       text: type === 'purchase_cancel_refund' ? 'Purchase Cancel Refund' : 'Purchase Return Refund',
       color: 'text-emerald-600',
-      amount: Math.abs(flowAmount) || totalAmount
+      amount: Math.abs(flowAmount)
     }
   }
 
@@ -1834,9 +1842,9 @@ const getCashImpact = (transaction: any) => {
     return -(n(transaction.debit) || n(transaction.amount) || received)
   }
 
-  // For purchase returns & cancel refunds
+  // For purchase returns & cancel refunds - only count actual cash/bank refund received
   if (type === 'purchase_return' || type === 'purchase_cancel_refund' || description.toLowerCase().includes('purchase return') || description.toLowerCase().includes('cancel refund')) {
-    return credit || received || n(transaction.amount)
+    return credit || received || 0
   }
 
   // For expenses & salaries

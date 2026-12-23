@@ -122,6 +122,8 @@ export async function getSuppliers(userId: number, limit?: number, searchTerm?: 
           refundedCredit += amt
         } else if (type === "supplier_credit_use") {
           creditUsed += amt
+        } else if (type === "purchase_return" && tx.description?.toLowerCase().includes("available credit")) {
+          originalCredit += amt
         }
       }
 
