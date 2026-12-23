@@ -35,7 +35,7 @@ export async function getSuppliers(userId: number, limit?: number, searchTerm?: 
           COUNT(*) as total_purchases,
           SUM(total_amount) as total_amount,
           SUM(COALESCE(received_amount, 0)) as paid_amount,
-          SUM(CASE WHEN LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'returned') THEN (COALESCE(total_amount, 0) - COALESCE(received_amount, 0)) ELSE 0 END) as balance_amount,
+          SUM(CASE WHEN LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'returned') THEN GREATEST(0, COALESCE(total_amount, 0) - COALESCE(received_amount, 0)) ELSE 0 END) as balance_amount,
           COUNT(*) FILTER (
             WHERE LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'returned')
               AND (COALESCE(total_amount, 0) - COALESCE(received_amount, 0)) > 0.01
