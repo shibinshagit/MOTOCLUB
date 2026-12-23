@@ -141,7 +141,6 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
   const [selectedStaffForProfile, setSelectedStaffForProfile] = useState<StaffMember | null>(null)
   const [staffFilter, setStaffFilter] = useState<"company" | "all">("company")
 
-  const activeStaffCount = useMemo(() => staff.filter((member) => member.is_active).length, [staff])
   const filteredStaff = useMemo(
     () =>
       staffFilter === "all"
@@ -149,6 +148,7 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
         : staff.filter((member) => member.user_type !== "external" && member.user_type !== "tester"),
     [staff, staffFilter],
   )
+  const activeStaffCount = useMemo(() => filteredStaff.filter((member) => member.is_active).length, [filteredStaff])
 
   const loadStaff = useCallback(async () => {
     setIsLoading(true)
