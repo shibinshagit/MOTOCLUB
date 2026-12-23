@@ -133,7 +133,13 @@ export async function getStaffAdvancesForMonth(deviceId: number, staffId: number
         AND staff_id = ${staffId}
         AND request_type = 'salary_advance'
         AND status IN ('Approved', 'Paid')
-        AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${startDate}::date AND ${endDate}::date
+        AND (
+          payment_month = ${targetMonth}
+          OR (
+            payment_month IS NULL
+            AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${startDate}::date AND ${endDate}::date
+          )
+        )
     `
 
     const totalAdvance = Number(advances[0]?.total_advance || 0)
@@ -209,7 +215,13 @@ export async function getStaffPayrollSummary(
       WHERE device_id = ${deviceId} 
         AND request_type = 'salary_advance' 
         AND status IN ('Approved', 'Paid')
-        AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date
+        AND (
+          payment_month = ${targetMonth}
+          OR (
+            payment_month IS NULL
+            AND COALESCE(payment_date, start_date, approved_at::date, created_at::date) BETWEEN ${effectiveStartDate}::date AND ${effectiveEndDate}::date
+          )
+        )
       GROUP BY staff_id
     `
 
@@ -800,6 +812,7 @@ export async function paySalaryAdvanceDirectly(data: {
   deviceId: number
   amount: number
   paymentDate?: string
+  paymentMonth?: string
   paymentMethod?: string
   notes?: string
 }) {
@@ -825,6 +838,7 @@ export async function paySalaryAdvanceDirectly(data: {
     const staffName = staffInfo[0].name
 
     const paymentDateStr = data.paymentDate || new Date().toISOString().split("T")[0]
+    const paymentMonthStr = data.paymentMonth ? String(data.paymentMonth).slice(0, 7) : paymentDateStr.slice(0, 7)
     const paymentMethod = data.paymentMethod || "Cash"
     const notes = data.notes?.trim() || "Direct advance payout by admin"
 
@@ -832,12 +846,12 @@ export async function paySalaryAdvanceDirectly(data: {
       INSERT INTO staff_requests (
         staff_id, device_id, company_id, request_type, amount,
         reason, status, admin_remarks, approved_by, approved_at,
-        created_at, updated_at, is_direct, payment_method, payment_date
+        created_at, updated_at, is_direct, payment_method, payment_date, payment_month
       )
       VALUES (
         ${data.staffId}, ${data.deviceId}, ${companyId}, 'salary_advance', ${amount},
         ${notes}, 'Paid', ${notes}, ${approvedBy}, NOW(),
-        NOW(), NOW(), true, ${paymentMethod}, ${paymentDateStr}::date
+        NOW(), NOW(), true, ${paymentMethod}, ${paymentDateStr}::date, ${paymentMonthStr}
       )
       RETURNING id
     `
@@ -914,6 +928,7 @@ export async function updateSalaryTransaction(data: UpdateSalaryTransactionData)
           UPDATE staff_requests
           SET amount = ${amt},
               payment_date = ${paymentDateStr}::date,
+              payment_month = COALESCE(${paymentMonthStr}, payment_month),
               approved_at = ${paymentDateStr}::timestamp,
               payment_method = ${paymentMethod},
               reason = ${notes},

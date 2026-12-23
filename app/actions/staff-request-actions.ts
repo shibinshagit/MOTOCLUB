@@ -221,7 +221,8 @@ export async function updateStaffRequestStatus(
   requestId: number,
   status: "Approved" | "Rejected" | "Paid",
   adminRemarks?: string,
-  paymentMethod?: string
+  paymentMethod?: string,
+  paymentMonth?: string
 ) {
   await ensureSalaryTables()
   try {
@@ -242,7 +243,8 @@ export async function updateStaffRequestStatus(
         approved_by = ${approvedBy},
         approved_at = NOW(),
         updated_at = NOW(),
-        payment_method = COALESCE(${paymentMethod || null}, payment_method)
+        payment_method = COALESCE(${paymentMethod || null}, payment_method),
+        payment_month = COALESCE(${paymentMonth ? String(paymentMonth).slice(0, 7) : null}, payment_month)
       WHERE id = ${requestId}
     `
 
