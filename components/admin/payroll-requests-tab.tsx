@@ -1003,7 +1003,7 @@ export default function PayrollRequestsTab({
                             <Button
                               size="sm"
                               className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                              onClick={() => setActionModal({ isOpen: true, request: req, action: "Paid", remarks: "", paymentMethod: "Cash" })}
+                              onClick={() => setActionModal({ isOpen: true, request: req, action: "Paid", remarks: "", paymentMethod: "Cash", paymentMonth: req.payment_month || selectedMonth })}
                             >
                               <Banknote className="h-3.5 w-3.5 mr-1" /> Mark Paid
                             </Button>

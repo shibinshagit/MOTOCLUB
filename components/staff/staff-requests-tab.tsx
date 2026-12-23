@@ -56,6 +56,7 @@ export default function StaffRequestsTab() {
     startDate: new Date().toISOString().split("T")[0],
     endDate: new Date().toISOString().split("T")[0],
     leaveType: "Casual",
+    paymentMonth: "",
     reason: ""
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -126,12 +127,18 @@ export default function StaffRequestsTab() {
       startDate: new Date().toISOString().split("T")[0],
       endDate: new Date().toISOString().split("T")[0],
       leaveType: "Casual",
+      paymentMonth: "",
       reason: ""
     })
     setIsSubmitOpen(true)
   }
 
   const handleSubmitRequest = async () => {
+    if (requestForm.requestType === "salary_advance" && !requestForm.paymentMonth) {
+      notifyError(toast, "Please select the salary month", "Missing Month")
+      return
+    }
+
     if (!requestForm.reason.trim()) {
       notifyError(toast, "Please enter a reason for your request", "Missing Reason")
       return
@@ -146,6 +153,7 @@ export default function StaffRequestsTab() {
         startDate: requestForm.startDate,
         endDate: requestForm.endDate,
         leaveType: requestForm.leaveType,
+        paymentMonth: requestForm.requestType === "salary_advance" ? requestForm.paymentMonth : undefined,
         reason: requestForm.reason
       })
 
@@ -546,15 +554,29 @@ export default function StaffRequestsTab() {
                 </div>
               </>
             ) : (
-              <div>
-                <Label className="text-xs font-semibold">Requested Amount ({currency}) *</Label>
-                <Input
-                  type="number"
-                  placeholder="Enter amount"
-                  value={requestForm.amount}
-                  onChange={(e) => setRequestForm({ ...requestForm, amount: Number(e.target.value) })}
-                  className="text-xs font-bold text-slate-900"
-                />
+              <div className="space-y-4">
+                <div>
+                  <Label className="text-xs font-semibold">Requested Amount ({currency}) *</Label>
+                  <Input
+                    type="number"
+                    placeholder="Enter amount"
+                    value={requestForm.amount}
+                    onChange={(e) => setRequestForm({ ...requestForm, amount: Number(e.target.value) })}
+                    className="text-xs font-bold text-slate-900"
+                  />
+                </div>
+                {requestForm.requestType === "salary_advance" && (
+                  <div>
+                    <Label className="text-xs font-semibold">Salary Month *</Label>
+                    <Input
+                      type="month"
+                      required
+                      value={requestForm.paymentMonth}
+                      onChange={(e) => setRequestForm({ ...requestForm, paymentMonth: e.target.value })}
+                      className="text-xs"
+                    />
+                  </div>
+                )}
               </div>
             )}
 
