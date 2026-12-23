@@ -200,7 +200,10 @@ export default function ReturnPurchaseModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose()}>
-      <DialogContent className="w-[95vw] max-w-3xl overflow-hidden border-slate-200 p-0 sm:max-w-3xl">
+      <DialogContent
+        overlayClassName="z-[109]"
+        className="z-[110] w-[95vw] max-w-3xl overflow-hidden border-slate-200 p-0 sm:max-w-3xl"
+      >
         <DialogHeader className="border-b border-slate-200 bg-[#F1F4F9] px-6 py-4 text-left">
           <div className="flex items-center justify-between">
             <div>
