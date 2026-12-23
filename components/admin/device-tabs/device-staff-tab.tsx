@@ -139,8 +139,16 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
   const [partners, setPartners] = useState<{ id: number; name: string }[]>([])
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
   const [selectedStaffForProfile, setSelectedStaffForProfile] = useState<StaffMember | null>(null)
+  const [staffFilter, setStaffFilter] = useState<"company" | "all">("company")
 
-  const activeStaffCount = useMemo(() => staff.filter((member) => member.is_active).length, [staff])
+  const filteredStaff = useMemo(
+    () =>
+      staffFilter === "all"
+        ? staff
+        : staff.filter((member) => member.user_type !== "external" && member.user_type !== "tester"),
+    [staff, staffFilter],
+  )
+  const activeStaffCount = useMemo(() => filteredStaff.filter((member) => member.is_active).length, [filteredStaff])
 
   const loadStaff = useCallback(async () => {
     setIsLoading(true)
@@ -375,7 +383,31 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
         <PayrollRequestsTab deviceId={deviceId} />
       ) : (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setStaffFilter("company")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  staffFilter === "company"
+                    ? "bg-white text-gray-900 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                Company Staffs
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffFilter("all")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  staffFilter === "all"
+                    ? "bg-white text-gray-900 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                All
+              </button>
+            </div>
             <Button onClick={openCreateDialog}>
               <Plus className="mr-2 h-4 w-4" />
               Add Staff
@@ -388,11 +420,13 @@ export default function DeviceStaffTab({ deviceId }: DeviceStaffTabProps) {
             <Loader2 className="mr-2 h-5 w-5 animate-spin" />
             Loading staff...
           </div>
-        ) : staff.length === 0 ? (
-          <div className="py-10 text-center text-gray-500">No staff members available for this device.</div>
+        ) : filteredStaff.length === 0 ? (
+          <div className="py-10 text-center text-gray-500">
+            {staff.length === 0 ? "No staff members available for this device." : "No company staff members found."}
+          </div>
         ) : (
           <div className="divide-y divide-gray-200">
-            {staff.map((member) => (
+            {filteredStaff.map((member) => (
               <div key={member.id} className="flex items-center justify-between p-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">

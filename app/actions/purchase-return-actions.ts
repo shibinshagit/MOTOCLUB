@@ -286,33 +286,53 @@ export async function processPurchaseReturn(input: ProcessPurchaseReturnInput) {
     if (isFullyReturned) {
       await sql`
         UPDATE purchases
-        SET purchase_status = 'Fully Returned', updated_at = NOW()
+        SET
+          purchase_status = 'Fully Returned',
+          total_amount = GREATEST(0, COALESCE(total_amount, 0) - ${totalCalculatedReturnValue}),
+          updated_at = NOW()
         WHERE id = ${purchaseId}
       `
     } else {
       await sql`
         UPDATE purchases
-        SET purchase_status = 'Partially Returned', updated_at = NOW()
+        SET
+          purchase_status = 'Partially Returned',
+          total_amount = GREATEST(0, COALESCE(total_amount, 0) - ${totalCalculatedReturnValue}),
+          updated_at = NOW()
         WHERE id = ${purchaseId}
       `
     }
 
     try {
-      const description = `Purchase Return #${returnNumber} for Purchase #${purchaseId} - Refunded ₹${parsedRefundAmount.toFixed(2)} (Returned Product Value: ₹${totalCalculatedReturnValue.toFixed(2)})`
+      const isCreditPurchase =
+        purchase.status === "Credit" ||
+        purchase.payment_method === "Credit"
+      const description = isCreditPurchase
+        ? `Purchase Return #${returnNumber} for Credit Purchase #${purchaseId} - Bill Reduced by ₹${totalCalculatedReturnValue.toFixed(2)}`
+        : `Purchase Return #${returnNumber} for Paid Purchase #${purchaseId} - Added ₹${totalCalculatedReturnValue.toFixed(2)} to Available Credit`
 
-      await sql`
-        INSERT INTO financial_transactions (
-          transaction_name, transaction_type, reference_type, reference_id,
-          amount, received_amount, cost_amount, debit_amount, credit_amount,
-          status, payment_method, description, notes, device_id, company_id, created_by, transaction_date
-        ) VALUES (
-          'Purchase Return', 'purchase_return', 'purchase', ${purchaseId},
-          ${parsedRefundAmount}, ${parsedRefundAmount}, 0, 0, ${parsedRefundAmount}, 
-          'Completed', ${paymentMethod},
-          ${description}, ${reason || null}, ${resolvedDeviceId}, ${await getDeviceCompanyId(resolvedDeviceId)},
-          ${resolvedUserId || resolvedDeviceId}, NOW()
-        )
-      `
+      if (!isCreditPurchase && totalCalculatedReturnValue > 0) {
+        let supplierId = purchase.supplier_id ? Number(purchase.supplier_id) : null
+        if (!supplierId && purchase.supplier) {
+          const supRows = await sql`
+            SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(${purchase.supplier})) LIMIT 1
+          `
+          if (supRows.length > 0) supplierId = Number(supRows[0].id)
+        }
+        await sql`
+          INSERT INTO financial_transactions (
+            transaction_name, transaction_type, reference_type, reference_id,
+            amount, received_amount, cost_amount, debit_amount, credit_amount,
+            status, payment_method, description, notes, device_id, company_id, created_by, transaction_date
+          ) VALUES (
+            'Purchase Return', 'purchase_return', ${supplierId ? "supplier" : "purchase"}, ${supplierId || purchaseId},
+            ${totalCalculatedReturnValue}, 0, 0, 0, 0, 
+            'Completed', 'Available Credit',
+            ${`${description} | Supplier Credit: ${totalCalculatedReturnValue.toFixed(2)}`}, ${reason || null}, ${resolvedDeviceId}, ${await getDeviceCompanyId(resolvedDeviceId)},
+            ${resolvedUserId || resolvedDeviceId}, NOW()
+          )
+        `
+      }
     } catch (finErr) {
       console.error("Failed recording financial transaction for purchase return:", finErr)
     }

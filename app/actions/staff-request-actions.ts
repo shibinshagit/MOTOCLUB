@@ -19,6 +19,7 @@ export async function createStaffRequest(data: {
   startDate?: string
   endDate?: string
   leaveType?: string
+  paymentMonth?: string
   reason: string
 }) {
   await ensureSalaryTables()
@@ -39,6 +40,10 @@ export async function createStaffRequest(data: {
       return { success: false, message: "Please specify a valid requested amount" }
     }
 
+    if (data.requestType === "salary_advance" && !data.paymentMonth?.trim()) {
+      return { success: false, message: "Please select the salary month" }
+    }
+
     if (data.requestType === "leave_request" && (!data.startDate || !data.endDate)) {
       return { success: false, message: "Start date and end date are required for leave requests" }
     }
@@ -53,11 +58,11 @@ export async function createStaffRequest(data: {
     const result = await sql`
       INSERT INTO staff_requests (
         staff_id, device_id, company_id, request_type, amount,
-        start_date, end_date, leave_type, reason, status
+        start_date, end_date, leave_type, payment_month, reason, status
       )
       VALUES (
         ${staffId}, ${deviceId}, ${companyId}, ${data.requestType}, ${data.amount || 0},
-        ${data.startDate || null}, ${data.endDate || null}, ${data.leaveType || null}, ${data.reason}, 'Pending'
+        ${data.startDate || null}, ${data.endDate || null}, ${data.leaveType || null}, ${data.paymentMonth ? String(data.paymentMonth).slice(0, 7) : null}, ${data.reason}, 'Pending'
       )
       RETURNING id
     `
@@ -221,7 +226,8 @@ export async function updateStaffRequestStatus(
   requestId: number,
   status: "Approved" | "Rejected" | "Paid",
   adminRemarks?: string,
-  paymentMethod?: string
+  paymentMethod?: string,
+  paymentMonth?: string
 ) {
   await ensureSalaryTables()
   try {
@@ -242,7 +248,8 @@ export async function updateStaffRequestStatus(
         approved_by = ${approvedBy},
         approved_at = NOW(),
         updated_at = NOW(),
-        payment_method = COALESCE(${paymentMethod || null}, payment_method)
+        payment_method = COALESCE(${paymentMethod || null}, payment_method),
+        payment_month = COALESCE(${paymentMonth ? String(paymentMonth).slice(0, 7) : null}, payment_month)
       WHERE id = ${requestId}
     `
 

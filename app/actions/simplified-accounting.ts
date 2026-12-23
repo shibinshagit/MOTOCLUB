@@ -925,6 +925,10 @@ export async function recordPurchaseTransaction(purchaseData: {
         `
       }
 
+      if (existingProductRow?.id && lastInsertedId && existingProductRow.id !== lastInsertedId) {
+        await query`UPDATE financial_transactions SET id = ${existingProductRow.id} WHERE id = ${lastInsertedId}`
+        lastInsertedId = existingProductRow.id
+      }
       return { success: true, transactionId: lastInsertedId }
     }
 
@@ -968,6 +972,11 @@ export async function recordPurchaseTransaction(purchaseData: {
         ) RETURNING id
       `
       lastInsertedId = result[0]?.id
+    }
+
+    if (existingProductRow?.id && lastInsertedId && existingProductRow.id !== lastInsertedId) {
+      await query`UPDATE financial_transactions SET id = ${existingProductRow.id} WHERE id = ${lastInsertedId}`
+      lastInsertedId = existingProductRow.id
     }
 
     return { success: true, transactionId: lastInsertedId }

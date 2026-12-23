@@ -625,7 +625,7 @@ export async function getSupplierCreditSummary(
       FROM financial_transactions
       WHERE reference_id = ${supplierId}
         AND reference_type = 'supplier'
-        AND created_by = ${userId}
+        AND (created_by = ${userId} OR device_id = ${userId})
         AND (status IS NULL OR status != 'Cancelled')
     `
 
@@ -660,6 +660,8 @@ export async function getSupplierCreditSummary(
         refundedCredit += amt
       } else if (type === "supplier_credit_use") {
         creditUsed += amt
+      } else if (type === "purchase_return" && tx.description?.toLowerCase().includes("available credit")) {
+        originalCredit += amt
       }
     }
 

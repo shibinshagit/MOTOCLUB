@@ -148,6 +148,7 @@ export default function PayrollRequestsTab({
   const [advanceForm, setAdvanceForm] = useState({
     amount: "",
     paymentDate: new Date().toISOString().split("T")[0],
+    paymentMonth: selectedMonth,
     paymentMethod: "Cash",
     notes: ""
   })
@@ -166,12 +167,14 @@ export default function PayrollRequestsTab({
     action: "Approved" | "Rejected" | "Paid"
     remarks: string
     paymentMethod?: string
+    paymentMonth?: string
   }>({
     isOpen: false,
     request: null,
     action: "Approved",
     remarks: "",
-    paymentMethod: "Cash"
+    paymentMethod: "Cash",
+    paymentMonth: selectedMonth
   })
   const [isSubmittingRequestAction, setIsSubmittingRequestAction] = useState(false)
 
@@ -428,6 +431,7 @@ export default function PayrollRequestsTab({
     setAdvanceForm({
       amount: "",
       paymentDate: new Date().toISOString().split("T")[0],
+      paymentMonth: selectedMonth,
       paymentMethod: "Cash",
       notes: ""
     })
@@ -450,6 +454,7 @@ export default function PayrollRequestsTab({
         deviceId,
         amount: amt,
         paymentDate: advanceForm.paymentDate,
+        paymentMonth: advanceForm.paymentMonth,
         paymentMethod: advanceForm.paymentMethod,
         notes: advanceForm.notes
       })
@@ -564,7 +569,10 @@ export default function PayrollRequestsTab({
         actionModal.request.id,
         actionModal.action,
         actionModal.remarks,
-        actionModal.action === "Paid" ? (actionModal.paymentMethod || "Cash") : undefined
+        actionModal.action === "Paid" ? (actionModal.paymentMethod || "Cash") : undefined,
+        actionModal.action === "Paid" && actionModal.request?.request_type === "salary_advance"
+          ? (actionModal.paymentMonth || selectedMonth)
+          : undefined
       )
       if (res.success) {
         notifySuccess(toast, res.message, "Success")
@@ -995,7 +1003,7 @@ export default function PayrollRequestsTab({
                             <Button
                               size="sm"
                               className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                              onClick={() => setActionModal({ isOpen: true, request: req, action: "Paid", remarks: "", paymentMethod: "Cash" })}
+                              onClick={() => setActionModal({ isOpen: true, request: req, action: "Paid", remarks: "", paymentMethod: "Cash", paymentMonth: req.payment_month || selectedMonth })}
                             >
                               <Banknote className="h-3.5 w-3.5 mr-1" /> Mark Paid
                             </Button>
@@ -1335,6 +1343,16 @@ export default function PayrollRequestsTab({
             </div>
 
             <div>
+              <Label className="text-xs font-semibold">Salary Month *</Label>
+              <Input
+                type="month"
+                value={advanceForm.paymentMonth}
+                onChange={(e) => setAdvanceForm({ ...advanceForm, paymentMonth: e.target.value })}
+                className="text-xs mt-1"
+              />
+            </div>
+
+            <div>
               <Label className="text-xs font-semibold">Payment Method</Label>
               <Select
                 value={advanceForm.paymentMethod}
@@ -1425,24 +1443,37 @@ export default function PayrollRequestsTab({
             </div>
 
             {actionModal.action === "Paid" && (
-              <div>
-                <Label className="text-xs font-semibold">Payment Method</Label>
-                <Select
-                  value={actionModal.paymentMethod || "Cash"}
-                  onValueChange={(val) => setActionModal({ ...actionModal, paymentMethod: val })}
-                >
-                  <SelectTrigger className="text-xs h-8 mt-1">
-                    <SelectValue placeholder="Select payment method" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Cash">Cash</SelectItem>
-                    <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
-                    <SelectItem value="Card">Card</SelectItem>
-                    <SelectItem value="UPI">UPI</SelectItem>
-                    <SelectItem value="Cheque">Cheque</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <>
+                {actionModal.request?.request_type === "salary_advance" && (
+                  <div>
+                    <Label className="text-xs font-semibold">Salary Month *</Label>
+                    <Input
+                      type="month"
+                      value={actionModal.paymentMonth || selectedMonth}
+                      onChange={(e) => setActionModal({ ...actionModal, paymentMonth: e.target.value })}
+                      className="text-xs h-8 mt-1"
+                    />
+                  </div>
+                )}
+                <div>
+                  <Label className="text-xs font-semibold">Payment Method</Label>
+                  <Select
+                    value={actionModal.paymentMethod || "Cash"}
+                    onValueChange={(val) => setActionModal({ ...actionModal, paymentMethod: val })}
+                  >
+                    <SelectTrigger className="text-xs h-8 mt-1">
+                      <SelectValue placeholder="Select payment method" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                      <SelectItem value="Card">Card</SelectItem>
+                      <SelectItem value="UPI">UPI</SelectItem>
+                      <SelectItem value="Cheque">Cheque</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
             )}
 
             <div>

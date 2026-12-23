@@ -1871,6 +1871,7 @@ async function migrate() {
       )
     `
     await sql`CREATE INDEX IF NOT EXISTS idx_attendance_requests_device_status ON attendance_requests (device_id, status, date DESC);`
+    await sql`ALTER TABLE staff_requests ADD COLUMN IF NOT EXISTS payment_month VARCHAR(7);`
     await seedAdmin()
   } catch {
     console.error("\n✗ Migration failed. See errors above.")

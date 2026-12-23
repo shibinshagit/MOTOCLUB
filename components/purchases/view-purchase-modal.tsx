@@ -647,9 +647,18 @@ export default function ViewPurchaseModal({
                                 <div className="flex items-start gap-2">
                                   <Package className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                                   <div className="min-w-0">
-                                    <p className="truncate font-medium text-slate-800">
-                                      {getDisplayValue(item.product_name)}
-                                    </p>
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="truncate font-medium text-slate-800">
+                                        {getDisplayValue(item.product_name)}
+                                      </p>
+                                      {Number(item.returned_quantity || 0) > 0 && (
+                                        <span className="inline-flex shrink-0 items-center rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200">
+                                          {Number(item.returned_quantity) >= Number(item.quantity || 0)
+                                            ? "Returned"
+                                            : `Returned (${item.returned_quantity})`}
+                                        </span>
+                                      )}
+                                    </div>
                                     {item.category ? (
                                       <p className="text-[11px] text-slate-500">{item.category}</p>
                                     ) : null}

@@ -98,12 +98,8 @@ export default function PayCreditModal({
   const currency = useSelector((state: RootState) => state.device.currency) || "AED"
   const company = useSelector((state: RootState) => state.device.company)
 
-  const availableCredit = liveCreditSummary
-    ? liveCreditSummary.availableCredit
-    : (supplier.available_credit ?? supplier.supplier_credit ?? 0)
-  const outstandingBalance = liveCreditSummary
-    ? liveCreditSummary.outstandingBalance
-    : (supplier.balance_amount || 0)
+  const availableCredit = supplier.available_credit ?? supplier.supplier_credit ?? 0
+  const outstandingBalance = supplier.balance_amount || 0
   const maxCreditApplicable = Math.min(availableCredit, outstandingBalance)
 
   const formatCurrency = (amount: number): string => {
