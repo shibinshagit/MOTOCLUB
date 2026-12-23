@@ -1939,6 +1939,10 @@ const getRemainingAmount = (transaction: any) => {
   const description = transaction.description || ""
   const totalAmount = n(transaction.amount)
   const receivedAmount = n(transaction.received)
+
+  if (type === "purchase_return") {
+    return 0
+  }
   
   // For sale adjustments - use effective totals after all adjustments
   if (isSaleAdjustment(transaction)) {
