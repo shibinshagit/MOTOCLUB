@@ -25,6 +25,7 @@ import {
   Truck,
   Store,
   Home,
+  Layers,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -50,9 +51,10 @@ import TrendingInlineView from "@/components/products/trending-inline-view"
 import HomeView from "@/components/dashboard/home-view"
 import SupplierTab from "@/components/dashboard/supplier-tab"
 import PlatformTab from "@/components/dashboard/platform-tab"
+import ProductCombosTab from "./product-combos-tab"
 import GlobalDateFilter from "@/components/dashboard/global-date-filter"
 
-type Tab = "store-home" | "home" | "profile" | "customers" | "inventory" | "leads" | "trending" | "supplier" | "platform"
+type Tab = "store-home" | "home" | "profile" | "customers" | "inventory" | "leads" | "trending" | "supplier" | "platform" | "product-combos"
 
 interface StaffDashboardProps {
   initialTab?: Tab
@@ -283,14 +285,20 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
           <Button
             variant={activeTab === "trending" ? "secondary" : "ghost"}
-            className={cn(
-              "w-full justify-start",
-              activeTab === "trending" ? "bg-orange-100 text-orange-700 font-semibold" : "text-orange-600 hover:text-orange-700 hover:bg-orange-50"
-            )}
+            className="w-full justify-start"
             onClick={() => { setActiveTab("trending"); setIsMobileMenuOpen(false) }}
           >
-            <Flame className="mr-3 h-5 w-5 text-orange-500" />
+            <Flame className="mr-3 h-5 w-5" />
             Trending Products
+          </Button>
+
+          <Button
+            variant={activeTab === "product-combos" ? "secondary" : "ghost"}
+            className="w-full justify-start"
+            onClick={() => { setActiveTab("product-combos"); setIsMobileMenuOpen(false) }}
+          >
+            <Layers className="mr-3 h-5 w-5" />
+            Product Combos
           </Button>
 
           <Button
@@ -733,6 +741,10 @@ export default function StaffDashboard({ initialTab }: StaffDashboardProps = {})
 
             {activeTab === "platform" && (
               <PlatformTab userId={device?.id || 0} />
+            )}
+
+            {activeTab === "product-combos" && (
+              <ProductCombosTab />
             )}
 
             {activeTab === "leads" && (
