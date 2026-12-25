@@ -1877,6 +1877,7 @@ async function migrate() {
         id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         description TEXT,
+        image_url TEXT,
         original_total NUMERIC(10, 2) NOT NULL,
         calculated_total NUMERIC(10, 2) NOT NULL,
         combo_price NUMERIC(10, 2) NOT NULL,
@@ -1888,6 +1889,7 @@ async function migrate() {
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       )
     `
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS image_url TEXT;`
     await sql`
       CREATE TABLE IF NOT EXISTS product_combo_items (
         id SERIAL PRIMARY KEY,

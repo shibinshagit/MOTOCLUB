@@ -33,6 +33,7 @@ export interface ProductCombo {
   id: number
   name: string
   description?: string | null
+  image_url?: string | null
   original_total: number
   calculated_total: number
   combo_price: number
@@ -56,6 +57,7 @@ export interface ComboFormItemInput {
 export interface ComboFormInput {
   name: string
   description?: string | null
+  image_url?: string | null
   is_active: boolean
   start_date?: string | null
   end_date?: string | null

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { X, Search, Plus, Trash2, Loader2, Tag } from "lucide-react"
+import { X, Search, Plus, Trash2, Loader2, Tag, ImagePlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,6 +19,7 @@ import {
   getComboProductOptions,
   updateProductCombo,
 } from "@/app/actions/combo-actions"
+import { uploadProductFileFromClient } from "@/lib/blob-client-upload"
 
 interface SelectedComboItem {
   key: string
@@ -48,6 +49,8 @@ export default function ComboFormModal({
   const { toast } = useToast()
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
+  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [isActive, setIsActive] = useState(true)
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
@@ -63,6 +66,7 @@ export default function ComboFormModal({
     if (editingCombo) {
       setName(editingCombo.name)
       setDescription(editingCombo.description || "")
+      setImageUrl(editingCombo.image_url || null)
       setIsActive(editingCombo.is_active)
       setStartDate(editingCombo.start_date ? editingCombo.start_date.slice(0, 10) : "")
       setEndDate(editingCombo.end_date ? editingCombo.end_date.slice(0, 10) : "")
@@ -82,6 +86,7 @@ export default function ComboFormModal({
     } else {
       setName("")
       setDescription("")
+      setImageUrl(null)
       setIsActive(true)
       setStartDate("")
       setEndDate("")
@@ -171,6 +176,7 @@ export default function ComboFormModal({
     const payload = {
       name: name.trim(),
       description: description.trim() || null,
+      image_url: imageUrl,
       is_active: isActive,
       start_date: startDate || null,
       end_date: endDate || null,
@@ -277,6 +283,71 @@ export default function ComboFormModal({
                 placeholder="Short description of the combo offer..."
                 rows={2}
               />
+            </div>
+
+            <div className="md:col-span-2 space-y-2">
+              <Label>Combo Image (Optional)</Label>
+              <div className="flex items-center gap-4">
+                {imageUrl ? (
+                  <div className="relative h-20 w-20 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                    <img
+                      src={imageUrl}
+                      alt={name || "Combo preview"}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl(null)}
+                      className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5 hover:bg-black/80"
+                      aria-label="Remove image"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="h-20 w-28 rounded-lg border border-dashed border-slate-300 flex flex-col items-center justify-center gap-1 text-xs text-slate-500 hover:bg-slate-50 cursor-pointer shrink-0">
+                    {isUploadingImage ? (
+                      <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                    ) : (
+                      <>
+                        <ImagePlus className="h-5 w-5 text-slate-400" />
+                        <span>Upload</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={isUploadingImage}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        setIsUploadingImage(true)
+                        try {
+                          const url = await uploadProductFileFromClient(
+                            file,
+                            name.trim() || "combo",
+                            "image"
+                          )
+                          setImageUrl(url)
+                        } catch (err: any) {
+                          toast({
+                            title: "Upload failed",
+                            description: err?.message || "Could not upload image",
+                            variant: "destructive",
+                          })
+                        } finally {
+                          setIsUploadingImage(false)
+                          e.target.value = ""
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+                <p className="text-xs text-slate-500">
+                  Upload a combo banner or thumbnail image. Stored in Vercel Blob.
+                </p>
+              </div>
             </div>
           </div>
 

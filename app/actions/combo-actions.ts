@@ -20,14 +20,14 @@ export async function getComboProductOptions(search = ""): Promise<{
     const query = search.trim()
     const rows = query
       ? await sql`
-          SELECT id, name, sku, COALESCE(price, 0)::numeric AS price
+          SELECT id, name, COALESCE(price, 0)::numeric AS price
           FROM products
-          WHERE name ILIKE ${"%" + query + "%"} OR sku ILIKE ${"%" + query + "%"}
+          WHERE name ILIKE ${"%" + query + "%"}
           ORDER BY name ASC
           LIMIT 50
         `
       : await sql`
-          SELECT id, name, sku, COALESCE(price, 0)::numeric AS price
+          SELECT id, name, COALESCE(price, 0)::numeric AS price
           FROM products
           ORDER BY name ASC
           LIMIT 50
@@ -37,7 +37,7 @@ export async function getComboProductOptions(search = ""): Promise<{
     let variantRows: any[] = []
     if (productIds.length > 0) {
       variantRows = await sql`
-        SELECT id, product_id, variant_name, sku, COALESCE(price, 0)::numeric AS price
+        SELECT id, product_id, variant_name, COALESCE(price, 0)::numeric AS price
         FROM product_variants
         WHERE product_id = ANY(${productIds})
         ORDER BY id ASC
@@ -50,7 +50,6 @@ export async function getComboProductOptions(search = ""): Promise<{
       list.push({
         id: Number(v.id),
         variant_name: v.variant_name,
-        sku: v.sku,
         price: Number(v.price),
       })
       variantsByProduct.set(v.product_id, list)
@@ -59,7 +58,6 @@ export async function getComboProductOptions(search = ""): Promise<{
     const products: ComboProductOption[] = rows.map((r: any) => ({
       id: Number(r.id),
       name: r.name,
-      sku: r.sku,
       price: Number(r.price),
       variants: variantsByProduct.get(Number(r.id)) || [],
     }))
@@ -81,6 +79,7 @@ export async function getProductCombos(): Promise<{
         id,
         name,
         description,
+        image_url,
         original_total::numeric AS original_total,
         calculated_total::numeric AS calculated_total,
         combo_price::numeric AS combo_price,
@@ -139,6 +138,7 @@ export async function getProductCombos(): Promise<{
       id: Number(c.id),
       name: c.name,
       description: c.description,
+      image_url: c.image_url,
       original_total: Number(c.original_total),
       calculated_total: Number(c.calculated_total),
       combo_price: Number(c.combo_price),
@@ -181,6 +181,7 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
         INSERT INTO product_combos (
           name,
           description,
+          image_url,
           original_total,
           calculated_total,
           combo_price,
@@ -191,6 +192,7 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
         ) VALUES (
           ${input.name.trim()},
           ${input.description?.trim() || null},
+          ${input.image_url || null},
           ${totals.originalTotal},
           ${totals.calculatedTotal},
           ${totals.comboPrice},
@@ -257,6 +259,7 @@ export async function updateProductCombo(id: number, input: ComboFormInput): Pro
         SET
           name = ${input.name.trim()},
           description = ${input.description?.trim() || null},
+          image_url = ${input.image_url || null},
           original_total = ${totals.originalTotal},
           calculated_total = ${totals.calculatedTotal},
           combo_price = ${totals.comboPrice},

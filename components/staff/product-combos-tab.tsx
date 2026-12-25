@@ -169,18 +169,27 @@ export default function ProductCombosTab() {
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-semibold text-slate-900">{combo.name}</h3>
-                        <span
-                          className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
-                      </div>
-                      {combo.description && (
-                        <p className="text-xs text-slate-500 mt-1">{combo.description}</p>
+                    <div className="flex items-start gap-3">
+                      {combo.image_url && (
+                        <img
+                          src={combo.image_url}
+                          alt={combo.name}
+                          className="h-12 w-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
                       )}
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-semibold text-slate-900">{combo.name}</h3>
+                          <span
+                            className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        {combo.description && (
+                          <p className="text-xs text-slate-500 mt-1">{combo.description}</p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1">
