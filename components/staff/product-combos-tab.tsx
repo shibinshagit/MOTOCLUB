@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2 } from "lucide-react"
+import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -29,6 +29,9 @@ export default function ProductCombosTab() {
   const [statusFilter, setStatusFilter] = useState<"all" | ComboStatus>("all")
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCombo, setEditingCombo] = useState<ProductCombo | null>(null)
+  const [selectedCombo, setSelectedCombo] = useState<ProductCombo | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(10)
 
   const loadCombos = useCallback(async () => {
     setIsLoading(true)
@@ -91,6 +94,15 @@ export default function ProductCombosTab() {
     const matchesStatus = statusFilter === "all" || status === statusFilter
     return matchesSearch && matchesStatus
   })
+
+  const totalPages = Math.max(1, Math.ceil(filteredCombos.length / itemsPerPage))
+  const safePage = Math.min(currentPage, totalPages)
+  const startIndex = (safePage - 1) * itemsPerPage
+  const paginatedCombos = filteredCombos.slice(startIndex, startIndex + itemsPerPage)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, statusFilter])
 
   return (
     <div className="space-y-4">
@@ -162,7 +174,6 @@ export default function ProductCombosTab() {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   <th className="py-3 px-4">Combo</th>
-                  <th className="py-3 px-4">Products</th>
                   <th className="py-3 px-4">Schedule</th>
                   <th className="py-3 px-4">Pricing</th>
                   <th className="py-3 px-4">Status</th>
@@ -170,15 +181,19 @@ export default function ProductCombosTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredCombos.map((combo) => {
+                {paginatedCombos.map((combo) => {
                   const status = getComboStatus(combo)
                   const badge = STATUS_STYLES[status]
                   const savings = Math.max(0, combo.original_total - combo.combo_price)
 
                   return (
-                    <tr key={combo.id} className="hover:bg-slate-50/60 align-top">
+                    <tr
+                      key={combo.id}
+                      onClick={() => setSelectedCombo(combo)}
+                      className="hover:bg-slate-50/80 align-middle cursor-pointer"
+                    >
                       <td className="py-3.5 px-4">
-                        <div className="flex items-start gap-3">
+                        <div className="flex items-center gap-3">
                           {combo.image_url && (
                             <img
                               src={combo.image_url}
@@ -189,31 +204,11 @@ export default function ProductCombosTab() {
                           <div>
                             <div className="font-semibold text-slate-900">{combo.name}</div>
                             {combo.description && (
-                              <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
+                              <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
                                 {combo.description}
                               </p>
                             )}
                           </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-1 max-w-xs">
-                          {combo.items.map((item, idx) => (
-                            <div
-                              key={item.id || idx}
-                              className="flex items-center justify-between gap-3 text-xs text-slate-700"
-                            >
-                              <span className="truncate">
-                                {item.product_name}
-                                {item.variant_name ? ` (${item.variant_name})` : ""}
-                              </span>
-                              <span className="shrink-0 text-slate-500">
-                                {item.discount_percentage}% off → ₹
-                                {Number(item.offer_price).toLocaleString("en-IN")}
-                              </span>
-                            </div>
-                          ))}
                         </div>
                       </td>
 
@@ -232,12 +227,12 @@ export default function ProductCombosTab() {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-baseline gap-2">
-                          <span className="font-bold text-emerald-700">
-                            ₹{combo.combo_price.toLocaleString("en-IN")}
-                          </span>
+                        <div className="flex flex-col">
                           <span className="text-xs line-through text-slate-400">
                             ₹{combo.original_total.toLocaleString("en-IN")}
+                          </span>
+                          <span className="font-bold text-emerald-700">
+                            ₹{combo.combo_price.toLocaleString("en-IN")}
                           </span>
                         </div>
                         {savings > 0 && (
@@ -247,7 +242,10 @@ export default function ProductCombosTab() {
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td
+                        className="py-3.5 px-4 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center gap-2.5">
                           <Switch
                             checked={combo.is_active}
@@ -262,7 +260,10 @@ export default function ProductCombosTab() {
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                      <td
+                        className="py-3.5 px-4 whitespace-nowrap text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-1">
                           <Button
                             size="sm"
@@ -290,6 +291,55 @@ export default function ProductCombosTab() {
               </tbody>
             </table>
           </div>
+
+          {filteredCombos.length > 0 && (
+            <div className="border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 bg-slate-50/50">
+              <div className="flex items-center gap-3">
+                <span>
+                  Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, filteredCombos.length)} of{" "}
+                  {filteredCombos.length}
+                </span>
+                <label className="flex items-center gap-1.5">
+                  <span>Rows:</span>
+                  <select
+                    value={itemsPerPage}
+                    onChange={(e) => {
+                      setItemsPerPage(Number(e.target.value))
+                      setCurrentPage(1)
+                    }}
+                    className="border border-slate-200 rounded px-1.5 py-1 bg-white text-slate-700"
+                  >
+                    {[10, 25, 50, 100].map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <span className="font-medium">
+                  Page {safePage} of {totalPages}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -299,6 +349,111 @@ export default function ProductCombosTab() {
         onSaved={loadCombos}
         editingCombo={editingCombo}
       />
+
+      {selectedCombo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSelectedCombo(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <div className="flex items-center gap-3">
+                {selectedCombo.image_url && (
+                  <img
+                    src={selectedCombo.image_url}
+                    alt={selectedCombo.name}
+                    className="h-11 w-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                  />
+                )}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-semibold text-slate-900">
+                      {selectedCombo.name}
+                    </h3>
+                    <span
+                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                        STATUS_STYLES[getComboStatus(selectedCombo)].className
+                      }`}
+                    >
+                      {STATUS_STYLES[getComboStatus(selectedCombo)].label}
+                    </span>
+                  </div>
+                  {selectedCombo.description && (
+                    <p className="text-xs text-slate-500 mt-0.5">{selectedCombo.description}</p>
+                  )}
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setSelectedCombo(null)}>
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5">
+              <div className="flex items-center gap-2 text-sm text-slate-600">
+                <Calendar className="h-4 w-4 text-slate-400" />
+                <span>
+                  {selectedCombo.start_date ? selectedCombo.start_date.slice(0, 10) : "Anytime"} →{" "}
+                  {selectedCombo.end_date ? selectedCombo.end_date.slice(0, 10) : "No end date"}
+                </span>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                  Included Products ({selectedCombo.items.length})
+                </h4>
+                <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+                  {selectedCombo.items.map((item, idx) => (
+                    <div
+                      key={item.id || idx}
+                      className="p-3 flex items-center justify-between gap-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">
+                          {item.product_name}
+                          {item.variant_name ? ` (${item.variant_name})` : ""}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Original: ₹{Number(item.original_price).toLocaleString("en-IN")} •{" "}
+                          {item.discount_percentage}% off
+                        </p>
+                      </div>
+                      <span className="font-semibold text-emerald-700">
+                        ₹{Number(item.offer_price).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+              <div className="flex items-baseline gap-3">
+                <span className="text-sm text-slate-500">Combo Offer:</span>
+                <span className="text-lg font-bold text-emerald-700">
+                  ₹{selectedCombo.combo_price.toLocaleString("en-IN")}
+                </span>
+                <span className="text-xs line-through text-slate-400">
+                  ₹{selectedCombo.original_total.toLocaleString("en-IN")}
+                </span>
+                {selectedCombo.original_total > selectedCombo.combo_price && (
+                  <span className="text-xs font-medium text-emerald-600">
+                    Save ₹
+                    {(selectedCombo.original_total - selectedCombo.combo_price).toLocaleString(
+                      "en-IN"
+                    )}
+                  </span>
+                )}
+              </div>
+              <Button variant="outline" onClick={() => setSelectedCombo(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
