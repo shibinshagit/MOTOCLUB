@@ -37,7 +37,7 @@ export async function getComboProductOptions(search = ""): Promise<{
     let variantRows: any[] = []
     if (productIds.length > 0) {
       variantRows = await sql`
-        SELECT id, product_id, variant_name, COALESCE(price, 0)::numeric AS price
+        SELECT id, product_id, name AS variant_name, COALESCE(price, 0)::numeric AS price
         FROM product_variants
         WHERE product_id = ANY(${productIds})
         ORDER BY id ASC
@@ -107,7 +107,7 @@ export async function getProductCombos(): Promise<{
           pci.original_price::numeric AS original_price,
           pci.offer_price::numeric AS offer_price,
           p.name AS product_name,
-          pv.variant_name
+          pv.name AS variant_name
         FROM product_combo_items pci
         JOIN products p ON p.id = pci.product_id
         LEFT JOIN product_variants pv ON pv.id = pci.variant_id
@@ -169,8 +169,11 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
     if (!input.items || input.items.length === 0) {
       return { success: false, error: "Select at least one product for the combo" }
     }
-    if (input.start_date && input.end_date && input.end_date < input.start_date) {
-      return { success: false, error: "End date must be on or after start date" }
+    if (!input.start_date || !input.end_date) {
+      return { success: false, error: "Start date and end date are required" }
+    }
+    if (input.end_date <= input.start_date) {
+      return { success: false, error: "End date must be after start date" }
     }
 
     const session = await getStaffSession()
@@ -247,8 +250,11 @@ export async function updateProductCombo(id: number, input: ComboFormInput): Pro
     if (!input.items || input.items.length === 0) {
       return { success: false, error: "Select at least one product for the combo" }
     }
-    if (input.start_date && input.end_date && input.end_date < input.start_date) {
-      return { success: false, error: "End date must be on or after start date" }
+    if (!input.start_date || !input.end_date) {
+      return { success: false, error: "Start date and end date are required" }
+    }
+    if (input.end_date <= input.start_date) {
+      return { success: false, error: "End date must be after start date" }
     }
 
     const totals = calculateComboTotals(input.items)

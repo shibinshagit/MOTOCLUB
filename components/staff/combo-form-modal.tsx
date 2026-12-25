@@ -163,10 +163,18 @@ export default function ComboFormModal({
       })
       return
     }
-    if (startDate && endDate && endDate < startDate) {
+    if (!startDate || !endDate) {
       toast({
         title: "Error",
-        description: "End date must be on or after start date",
+        description: "Start date and end date are required",
+        variant: "destructive",
+      })
+      return
+    }
+    if (endDate <= startDate) {
+      toast({
+        title: "Error",
+        description: "End date must be after start date",
         variant: "destructive",
       })
       return
@@ -212,8 +220,14 @@ export default function ComboFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <div>
@@ -254,23 +268,26 @@ export default function ComboFormModal({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="combo-start-date">Start Date (Optional)</Label>
+              <Label htmlFor="combo-start-date">Start Date *</Label>
               <Input
                 id="combo-start-date"
                 type="date"
                 value={startDate}
+                max={endDate || undefined}
                 onChange={(e) => setStartDate(e.target.value)}
+                required
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="combo-end-date">End Date (Optional)</Label>
+              <Label htmlFor="combo-end-date">End Date *</Label>
               <Input
                 id="combo-end-date"
                 type="date"
                 value={endDate}
                 min={startDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
+                required
               />
             </div>
 
