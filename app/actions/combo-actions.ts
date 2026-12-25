@@ -17,27 +17,83 @@ export async function getComboProductOptions(search = ""): Promise<{
   error?: string
 }> {
   try {
+    const session = await getStaffSession()
+    const deviceId = session?.deviceId
     const query = search.trim()
-    const rows = query
-      ? await sql`
-          SELECT id, name, COALESCE(price, 0)::numeric AS price
-          FROM products
-          WHERE name ILIKE ${"%" + query + "%"}
-          ORDER BY name ASC
-          LIMIT 50
-        `
-      : await sql`
-          SELECT id, name, COALESCE(price, 0)::numeric AS price
-          FROM products
-          ORDER BY name ASC
-          LIMIT 50
-        `
+
+    const rows = deviceId
+      ? query
+        ? await sql`
+            SELECT
+              p.id,
+              p.name,
+              COALESCE(p.price, 0)::numeric AS price,
+              COALESCE(NULLIF(p.mrp, 0), p.price, 0)::numeric AS mrp,
+              COALESCE(p.msp, 0)::numeric AS msp
+            FROM products p
+            WHERE p.name ILIKE ${"%" + query + "%"}
+              AND p.created_by IN (
+                SELECT d2.id
+                FROM devices d1
+                JOIN devices d2 ON d2.company_id = d1.company_id
+                WHERE d1.id = ${deviceId}
+              )
+            ORDER BY p.name ASC
+            LIMIT 50
+          `
+        : await sql`
+            SELECT
+              p.id,
+              p.name,
+              COALESCE(p.price, 0)::numeric AS price,
+              COALESCE(NULLIF(p.mrp, 0), p.price, 0)::numeric AS mrp,
+              COALESCE(p.msp, 0)::numeric AS msp
+            FROM products p
+            WHERE p.created_by IN (
+              SELECT d2.id
+              FROM devices d1
+              JOIN devices d2 ON d2.company_id = d1.company_id
+              WHERE d1.id = ${deviceId}
+            )
+            ORDER BY p.name ASC
+            LIMIT 50
+          `
+      : query
+        ? await sql`
+            SELECT
+              id,
+              name,
+              COALESCE(price, 0)::numeric AS price,
+              COALESCE(NULLIF(mrp, 0), price, 0)::numeric AS mrp,
+              COALESCE(msp, 0)::numeric AS msp
+            FROM products
+            WHERE name ILIKE ${"%" + query + "%"}
+            ORDER BY name ASC
+            LIMIT 50
+          `
+        : await sql`
+            SELECT
+              id,
+              name,
+              COALESCE(price, 0)::numeric AS price,
+              COALESCE(NULLIF(mrp, 0), price, 0)::numeric AS mrp,
+              COALESCE(msp, 0)::numeric AS msp
+            FROM products
+            ORDER BY name ASC
+            LIMIT 50
+          `
 
     const productIds = rows.map((r: any) => r.id)
     let variantRows: any[] = []
     if (productIds.length > 0) {
       variantRows = await sql`
-        SELECT id, product_id, name AS variant_name, COALESCE(price, 0)::numeric AS price
+        SELECT
+          id,
+          product_id,
+          name AS variant_name,
+          COALESCE(price, 0)::numeric AS price,
+          COALESCE(NULLIF(mrp, 0), price, 0)::numeric AS mrp,
+          COALESCE(msp, 0)::numeric AS msp
         FROM product_variants
         WHERE product_id = ANY(${productIds})
         ORDER BY id ASC
@@ -51,6 +107,8 @@ export async function getComboProductOptions(search = ""): Promise<{
         id: Number(v.id),
         variant_name: v.variant_name,
         price: Number(v.price),
+        mrp: Number(v.mrp),
+        msp: Number(v.msp),
       })
       variantsByProduct.set(v.product_id, list)
     }
@@ -59,6 +117,8 @@ export async function getComboProductOptions(search = ""): Promise<{
       id: Number(r.id),
       name: r.name,
       price: Number(r.price),
+      mrp: Number(r.mrp),
+      msp: Number(r.msp),
       variants: variantsByProduct.get(Number(r.id)) || [],
     }))
 

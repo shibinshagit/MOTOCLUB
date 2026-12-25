@@ -222,7 +222,7 @@ export default function ProductCombosTab() {
                         className="flex items-center justify-between text-xs text-slate-700"
                       >
                         <span className="truncate pr-2">
-                          {item.quantity}× {item.product_name}
+                          {item.product_name}
                           {item.variant_name ? ` (${item.variant_name})` : ""}
                         </span>
                         <span className="shrink-0 text-slate-500">

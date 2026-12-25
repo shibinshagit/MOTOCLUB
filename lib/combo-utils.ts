@@ -5,6 +5,8 @@ export interface ComboVariantInfo {
   variant_name: string
   sku?: string | null
   price: number
+  mrp: number
+  msp: number
 }
 
 export interface ComboProductOption {
@@ -12,6 +14,8 @@ export interface ComboProductOption {
   name: string
   sku?: string | null
   price: number
+  mrp: number
+  msp: number
   variants: ComboVariantInfo[]
 }
 

@@ -114,7 +114,7 @@ export default function ComboFormModal({
 
   const handleAddProduct = (product: ComboProductOption, variantId: number | null = null) => {
     const variant = variantId ? product.variants.find((v) => v.id === variantId) : null
-    const price = variant ? variant.price : product.price
+    const mrpPrice = variant ? variant.mrp : product.mrp
     const key = `${product.id}-${variantId || "base"}`
 
     const existing = items.find((i) => i.key === key)
@@ -133,7 +133,7 @@ export default function ComboFormModal({
         variant_id: variantId,
         product_name: product.name,
         variant_name: variant ? variant.variant_name : null,
-        original_price: price,
+        original_price: mrpPrice,
         discount_percentage: 0,
         quantity: 1,
         variants: product.variants,
@@ -399,7 +399,8 @@ export default function ComboFormModal({
                         <p className="text-sm font-medium text-slate-900">{product.name}</p>
                         <p className="text-xs text-slate-500">
                           {product.sku ? `SKU: ${product.sku} • ` : ""}
-                          Base Price: ₹{product.price.toLocaleString("en-IN")}
+                          MRP: ₹{product.mrp.toLocaleString("en-IN")} • MSP (Base): ₹
+                          {product.msp.toLocaleString("en-IN")}
                         </p>
                       </div>
                       {product.variants.length === 0 && (
@@ -426,7 +427,8 @@ export default function ComboFormModal({
                             onClick={() => handleAddProduct(product, v.id)}
                           >
                             <Plus className="h-3 w-3 mr-1" />
-                            {v.variant_name} (₹{v.price.toLocaleString("en-IN")})
+                            {v.variant_name} (MRP: ₹{v.mrp.toLocaleString("en-IN")} | MSP: ₹
+                            {v.msp.toLocaleString("en-IN")})
                           </Button>
                         ))}
                       </div>
@@ -463,7 +465,7 @@ export default function ComboFormModal({
                             {item.variant_name ? ` — ${item.variant_name}` : ""}
                           </p>
                           <p className="text-xs text-slate-500">
-                            Original: ₹{item.original_price.toLocaleString("en-IN")} → Offer:{" "}
+                            MRP (Original): ₹{item.original_price.toLocaleString("en-IN")} → Offer:{" "}
                             <span className="font-semibold text-emerald-700">
                               ₹{offerPrice.toLocaleString("en-IN")}
                             </span>
@@ -471,21 +473,6 @@ export default function ComboFormModal({
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <div className="w-20">
-                            <Label className="text-[11px] text-slate-500">Qty</Label>
-                            <Input
-                              type="number"
-                              min={1}
-                              value={item.quantity}
-                              onChange={(e) =>
-                                handleUpdateItem(item.key, {
-                                  quantity: Math.max(1, Number(e.target.value) || 1),
-                                })
-                              }
-                              className="h-8 text-sm"
-                            />
-                          </div>
-
                           <div className="w-24">
                             <Label className="text-[11px] text-slate-500">Offer %</Label>
                             <Input
@@ -525,13 +512,14 @@ export default function ComboFormModal({
                             {item.discount_percentage}% off:
                           </span>
                           {item.variants.map((v) => {
-                            const vOffer = calculateOfferPrice(v.price, item.discount_percentage)
+                            const vOffer = calculateOfferPrice(v.mrp, item.discount_percentage)
                             return (
                               <span
                                 key={v.id}
                                 className="text-[11px] bg-white border border-slate-200 rounded px-2 py-0.5 text-slate-700"
                               >
-                                {v.variant_name}: ₹{vOffer.toLocaleString("en-IN")}
+                                {v.variant_name}: ₹{vOffer.toLocaleString("en-IN")} (MSP: ₹
+                                {v.msp.toLocaleString("en-IN")})
                               </span>
                             )
                           })}
