@@ -134,24 +134,48 @@ export async function getProductCombos(): Promise<{
   error?: string
 }> {
   try {
-    const combosRows = await sql`
-      SELECT
-        id,
-        name,
-        description,
-        image_url,
-        original_total::numeric AS original_total,
-        calculated_total::numeric AS calculated_total,
-        combo_price::numeric AS combo_price,
-        is_active,
-        start_date::text AS start_date,
-        end_date::text AS end_date,
-        created_by,
-        created_at::text AS created_at,
-        updated_at::text AS updated_at
-      FROM product_combos
-      ORDER BY created_at DESC
-    `
+    const session = await getStaffSession()
+    const deviceId = session?.deviceId
+
+    const combosRows = deviceId
+      ? await sql`
+          SELECT
+            id,
+            name,
+            description,
+            image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active,
+            start_date::text AS start_date,
+            end_date::text AS end_date,
+            created_by,
+            created_at::text AS created_at,
+            updated_at::text AS updated_at
+          FROM product_combos
+          WHERE company_id = (SELECT company_id FROM devices WHERE id = ${deviceId})
+             OR (company_id IS NULL AND device_id = ${deviceId})
+          ORDER BY created_at DESC
+        `
+      : await sql`
+          SELECT
+            id,
+            name,
+            description,
+            image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active,
+            start_date::text AS start_date,
+            end_date::text AS end_date,
+            created_by,
+            created_at::text AS created_at,
+            updated_at::text AS updated_at
+          FROM product_combos
+          ORDER BY created_at DESC
+        `
 
     const comboIds = combosRows.map((c: any) => c.id)
     let itemRows: any[] = []
@@ -237,6 +261,12 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
     }
 
     const session = await getStaffSession()
+    const deviceId = session?.deviceId || null
+    let companyId: number | null = null
+    if (deviceId) {
+      const [dev] = await sql`SELECT company_id FROM devices WHERE id = ${deviceId} LIMIT 1`
+      companyId = dev?.company_id ? Number(dev.company_id) : null
+    }
     const totals = calculateComboTotals(input.items)
 
     const result = await sql.begin(async (tx: any) => {
@@ -251,6 +281,8 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
           is_active,
           start_date,
           end_date,
+          device_id,
+          company_id,
           created_by
         ) VALUES (
           ${input.name.trim()},
@@ -262,6 +294,8 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
           ${Boolean(input.is_active)},
           ${input.start_date || null},
           ${input.end_date || null},
+          ${deviceId},
+          ${companyId},
           ${session?.staffId || null}
         )
         RETURNING id

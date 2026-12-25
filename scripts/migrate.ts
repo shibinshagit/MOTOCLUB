@@ -1884,12 +1884,16 @@ async function migrate() {
         is_active BOOLEAN NOT NULL DEFAULT true,
         start_date DATE,
         end_date DATE,
+        device_id INTEGER,
+        company_id INTEGER,
         created_by INTEGER,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       )
     `
     await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS image_url TEXT;`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS device_id INTEGER;`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS company_id INTEGER;`
     await sql`
       CREATE TABLE IF NOT EXISTS product_combo_items (
         id SERIAL PRIMARY KEY,
@@ -1903,6 +1907,7 @@ async function migrate() {
       )
     `
     await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_active_dates ON product_combos (is_active, start_date, end_date);`
+    await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_company_device ON product_combos (company_id, device_id);`
     await sql`CREATE INDEX IF NOT EXISTS idx_product_combo_items_combo_id ON product_combo_items (combo_id);`
     await seedAdmin()
   } catch {
