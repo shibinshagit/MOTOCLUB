@@ -1,0 +1,328 @@
+"use server"
+
+import { sql } from "@/lib/db"
+import { getStaffSession } from "@/lib/staff-session"
+import {
+  ComboFormInput,
+  ComboProductOption,
+  ProductCombo,
+  ProductComboItem,
+  calculateComboTotals,
+  calculateOfferPrice,
+} from "@/lib/combo-utils"
+
+export async function getComboProductOptions(search = ""): Promise<{
+  success: boolean
+  products?: ComboProductOption[]
+  error?: string
+}> {
+  try {
+    const query = search.trim()
+    const rows = query
+      ? await sql`
+          SELECT id, name, sku, COALESCE(price, 0)::numeric AS price
+          FROM products
+          WHERE name ILIKE ${"%" + query + "%"} OR sku ILIKE ${"%" + query + "%"}
+          ORDER BY name ASC
+          LIMIT 50
+        `
+      : await sql`
+          SELECT id, name, sku, COALESCE(price, 0)::numeric AS price
+          FROM products
+          ORDER BY name ASC
+          LIMIT 50
+        `
+
+    const productIds = rows.map((r: any) => r.id)
+    let variantRows: any[] = []
+    if (productIds.length > 0) {
+      variantRows = await sql`
+        SELECT id, product_id, variant_name, sku, COALESCE(price, 0)::numeric AS price
+        FROM product_variants
+        WHERE product_id = ANY(${productIds})
+        ORDER BY id ASC
+      `
+    }
+
+    const variantsByProduct = new Map<number, any[]>()
+    for (const v of variantRows) {
+      const list = variantsByProduct.get(v.product_id) || []
+      list.push({
+        id: Number(v.id),
+        variant_name: v.variant_name,
+        sku: v.sku,
+        price: Number(v.price),
+      })
+      variantsByProduct.set(v.product_id, list)
+    }
+
+    const products: ComboProductOption[] = rows.map((r: any) => ({
+      id: Number(r.id),
+      name: r.name,
+      sku: r.sku,
+      price: Number(r.price),
+      variants: variantsByProduct.get(Number(r.id)) || [],
+    }))
+
+    return { success: true, products }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to load products" }
+  }
+}
+
+export async function getProductCombos(): Promise<{
+  success: boolean
+  combos?: ProductCombo[]
+  error?: string
+}> {
+  try {
+    const combosRows = await sql`
+      SELECT
+        id,
+        name,
+        description,
+        original_total::numeric AS original_total,
+        calculated_total::numeric AS calculated_total,
+        combo_price::numeric AS combo_price,
+        is_active,
+        start_date::text AS start_date,
+        end_date::text AS end_date,
+        created_by,
+        created_at::text AS created_at,
+        updated_at::text AS updated_at
+      FROM product_combos
+      ORDER BY created_at DESC
+    `
+
+    const comboIds = combosRows.map((c: any) => c.id)
+    let itemRows: any[] = []
+    if (comboIds.length > 0) {
+      itemRows = await sql`
+        SELECT
+          pci.id,
+          pci.combo_id,
+          pci.product_id,
+          pci.variant_id,
+          pci.quantity,
+          pci.discount_percentage::numeric AS discount_percentage,
+          pci.original_price::numeric AS original_price,
+          pci.offer_price::numeric AS offer_price,
+          p.name AS product_name,
+          pv.variant_name
+        FROM product_combo_items pci
+        JOIN products p ON p.id = pci.product_id
+        LEFT JOIN product_variants pv ON pv.id = pci.variant_id
+        WHERE pci.combo_id = ANY(${comboIds})
+        ORDER BY pci.id ASC
+      `
+    }
+
+    const itemsByCombo = new Map<number, ProductComboItem[]>()
+    for (const row of itemRows) {
+      const list = itemsByCombo.get(row.combo_id) || []
+      list.push({
+        id: Number(row.id),
+        combo_id: Number(row.combo_id),
+        product_id: Number(row.product_id),
+        variant_id: row.variant_id ? Number(row.variant_id) : null,
+        quantity: Number(row.quantity),
+        discount_percentage: Number(row.discount_percentage),
+        original_price: Number(row.original_price),
+        offer_price: Number(row.offer_price),
+        product_name: row.product_name,
+        variant_name: row.variant_name,
+      })
+      itemsByCombo.set(row.combo_id, list)
+    }
+
+    const combos: ProductCombo[] = combosRows.map((c: any) => ({
+      id: Number(c.id),
+      name: c.name,
+      description: c.description,
+      original_total: Number(c.original_total),
+      calculated_total: Number(c.calculated_total),
+      combo_price: Number(c.combo_price),
+      is_active: Boolean(c.is_active),
+      start_date: c.start_date,
+      end_date: c.end_date,
+      created_by: c.created_by ? Number(c.created_by) : null,
+      created_at: c.created_at,
+      updated_at: c.updated_at,
+      items: itemsByCombo.get(Number(c.id)) || [],
+    }))
+
+    return { success: true, combos }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to load product combos" }
+  }
+}
+
+export async function createProductCombo(input: ComboFormInput): Promise<{
+  success: boolean
+  id?: number
+  error?: string
+}> {
+  try {
+    if (!input.name?.trim()) {
+      return { success: false, error: "Combo name is required" }
+    }
+    if (!input.items || input.items.length === 0) {
+      return { success: false, error: "Select at least one product for the combo" }
+    }
+    if (input.start_date && input.end_date && input.end_date < input.start_date) {
+      return { success: false, error: "End date must be on or after start date" }
+    }
+
+    const session = await getStaffSession()
+    const totals = calculateComboTotals(input.items)
+
+    const result = await sql.begin(async (tx: any) => {
+      const [combo] = await tx`
+        INSERT INTO product_combos (
+          name,
+          description,
+          original_total,
+          calculated_total,
+          combo_price,
+          is_active,
+          start_date,
+          end_date,
+          created_by
+        ) VALUES (
+          ${input.name.trim()},
+          ${input.description?.trim() || null},
+          ${totals.originalTotal},
+          ${totals.calculatedTotal},
+          ${totals.comboPrice},
+          ${Boolean(input.is_active)},
+          ${input.start_date || null},
+          ${input.end_date || null},
+          ${session?.staffId || null}
+        )
+        RETURNING id
+      `
+
+      for (const item of input.items) {
+        const offerPrice = calculateOfferPrice(item.original_price, item.discount_percentage)
+        await tx`
+          INSERT INTO product_combo_items (
+            combo_id,
+            product_id,
+            variant_id,
+            quantity,
+            discount_percentage,
+            original_price,
+            offer_price
+          ) VALUES (
+            ${combo.id},
+            ${item.product_id},
+            ${item.variant_id || null},
+            ${Math.max(1, Number(item.quantity) || 1)},
+            ${Math.min(100, Math.max(0, Number(item.discount_percentage) || 0))},
+            ${Number(item.original_price) || 0},
+            ${offerPrice}
+          )
+        `
+      }
+
+      return combo.id
+    })
+
+    return { success: true, id: Number(result) }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to create product combo" }
+  }
+}
+
+export async function updateProductCombo(id: number, input: ComboFormInput): Promise<{
+  success: boolean
+  error?: string
+}> {
+  try {
+    if (!input.name?.trim()) {
+      return { success: false, error: "Combo name is required" }
+    }
+    if (!input.items || input.items.length === 0) {
+      return { success: false, error: "Select at least one product for the combo" }
+    }
+    if (input.start_date && input.end_date && input.end_date < input.start_date) {
+      return { success: false, error: "End date must be on or after start date" }
+    }
+
+    const totals = calculateComboTotals(input.items)
+
+    await sql.begin(async (tx: any) => {
+      await tx`
+        UPDATE product_combos
+        SET
+          name = ${input.name.trim()},
+          description = ${input.description?.trim() || null},
+          original_total = ${totals.originalTotal},
+          calculated_total = ${totals.calculatedTotal},
+          combo_price = ${totals.comboPrice},
+          is_active = ${Boolean(input.is_active)},
+          start_date = ${input.start_date || null},
+          end_date = ${input.end_date || null},
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${id}
+      `
+
+      await tx`DELETE FROM product_combo_items WHERE combo_id = ${id}`
+
+      for (const item of input.items) {
+        const offerPrice = calculateOfferPrice(item.original_price, item.discount_percentage)
+        await tx`
+          INSERT INTO product_combo_items (
+            combo_id,
+            product_id,
+            variant_id,
+            quantity,
+            discount_percentage,
+            original_price,
+            offer_price
+          ) VALUES (
+            ${id},
+            ${item.product_id},
+            ${item.variant_id || null},
+            ${Math.max(1, Number(item.quantity) || 1)},
+            ${Math.min(100, Math.max(0, Number(item.discount_percentage) || 0))},
+            ${Number(item.original_price) || 0},
+            ${offerPrice}
+          )
+        `
+      }
+    })
+
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to update product combo" }
+  }
+}
+
+export async function toggleComboStatus(id: number, isActive: boolean): Promise<{
+  success: boolean
+  error?: string
+}> {
+  try {
+    await sql`
+      UPDATE product_combos
+      SET is_active = ${isActive}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${id}
+    `
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to update combo status" }
+  }
+}
+
+export async function deleteProductCombo(id: number): Promise<{
+  success: boolean
+  error?: string
+}> {
+  try {
+    await sql`DELETE FROM product_combos WHERE id = ${id}`
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to delete product combo" }
+  }
+}

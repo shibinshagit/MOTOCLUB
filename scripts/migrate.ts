@@ -60,7 +60,7 @@ function createSqlClient(url: string) {
   if (isLocalDatabaseUrl(url)) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const postgres = require("postgres") as (url: string, options?: Record<string, unknown>) => any
-    return postgres(url, { max: 1, onnotice: () => {} })
+    return postgres(url, { max: 1, onnotice: () => { } })
   }
   return neon(url)
 }
@@ -1660,7 +1660,7 @@ async function createIndexes() {
     ["idx_customers_phone", () => sql`CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)`],
     ["idx_customers_name", () => sql`CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)`],
 
-    
+
     ["idx_crm_lead_act_lead", () => sql`CREATE INDEX IF NOT EXISTS idx_crm_lead_act_lead ON crm_lead_activities(lead_id)`],
     ["idx_crm_lead_act_comp", () => sql`CREATE INDEX IF NOT EXISTS idx_crm_lead_act_comp ON crm_lead_activities(company_id)`],
     ["idx_crm_leads_company_id", () => sql`CREATE INDEX IF NOT EXISTS idx_crm_leads_company_id ON crm_leads(company_id)`],
@@ -1872,6 +1872,36 @@ async function migrate() {
     `
     await sql`CREATE INDEX IF NOT EXISTS idx_attendance_requests_device_status ON attendance_requests (device_id, status, date DESC);`
     await sql`ALTER TABLE staff_requests ADD COLUMN IF NOT EXISTS payment_month VARCHAR(7);`
+    await sql`
+      CREATE TABLE IF NOT EXISTS product_combos (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT,
+        original_total NUMERIC(10, 2) NOT NULL,
+        calculated_total NUMERIC(10, 2) NOT NULL,
+        combo_price NUMERIC(10, 2) NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        start_date DATE,
+        end_date DATE,
+        created_by INTEGER,
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      )
+    `
+    await sql`
+      CREATE TABLE IF NOT EXISTS product_combo_items (
+        id SERIAL PRIMARY KEY,
+        combo_id INTEGER NOT NULL REFERENCES product_combos(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES products(id),
+        variant_id INTEGER REFERENCES product_variants(id),
+        quantity INTEGER NOT NULL DEFAULT 1,
+        discount_percentage NUMERIC(5, 2) NOT NULL,
+        original_price NUMERIC(10, 2) NOT NULL,
+        offer_price NUMERIC(10, 2) NOT NULL
+      )
+    `
+    await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_active_dates ON product_combos (is_active, start_date, end_date);`
+    await sql`CREATE INDEX IF NOT EXISTS idx_product_combo_items_combo_id ON product_combo_items (combo_id);`
     await seedAdmin()
   } catch {
     console.error("\n✗ Migration failed. See errors above.")
