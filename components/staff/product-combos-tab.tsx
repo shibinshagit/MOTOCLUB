@@ -13,6 +13,8 @@ import {
   toggleComboStatus,
 } from "@/app/actions/combo-actions"
 import ComboFormModal from "./combo-form-modal"
+import StaffViewProductModal from "./staff-view-product-modal"
+import { getProductById } from "@/app/actions/product-actions"
 
 const STATUS_STYLES: Record<ComboStatus, { label: string; className: string }> = {
   active: { label: "Active", className: "bg-emerald-100 text-emerald-800" },
@@ -30,6 +32,8 @@ export default function ProductCombosTab() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCombo, setEditingCombo] = useState<ProductCombo | null>(null)
   const [selectedCombo, setSelectedCombo] = useState<ProductCombo | null>(null)
+  const [viewingProduct, setViewingProduct] = useState<any | null>(null)
+  const [isLoadingProduct, setIsLoadingProduct] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
 
@@ -406,9 +410,27 @@ export default function ProductCombosTab() {
                 </h4>
                 <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
                   {selectedCombo.items.map((item, idx) => (
-                    <div
+                    <button
                       key={item.id || idx}
-                      className="p-3 flex items-center justify-between gap-3 text-sm"
+                      type="button"
+                      onClick={async () => {
+                        setIsLoadingProduct(true)
+                        try {
+                          const res = await getProductById(item.product_id)
+                          if (res?.success && res.data) {
+                            setViewingProduct(res.data)
+                          } else {
+                            toast({
+                              title: "Error",
+                              description: res?.message || "Failed to load product details",
+                              variant: "destructive",
+                            })
+                          }
+                        } finally {
+                          setIsLoadingProduct(false)
+                        }
+                      }}
+                      className="w-full p-3 flex items-center justify-between gap-3 text-sm text-left hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div>
                         <p className="font-medium text-slate-900">
@@ -420,10 +442,10 @@ export default function ProductCombosTab() {
                           {item.discount_percentage}% off
                         </p>
                       </div>
-                      <span className="font-semibold text-emerald-700">
+                      <span className="font-semibold text-emerald-700 shrink-0">
                         ₹{Number(item.offer_price).toLocaleString("en-IN")}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -451,6 +473,21 @@ export default function ProductCombosTab() {
                 Close
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      <StaffViewProductModal
+        isOpen={Boolean(viewingProduct)}
+        onClose={() => setViewingProduct(null)}
+        product={viewingProduct}
+        isMediaManager={true}
+      />
+
+      {isLoadingProduct && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20">
+          <div className="bg-white rounded-lg px-4 py-3 shadow-lg flex items-center gap-2 text-sm text-slate-700">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading product details...
           </div>
         </div>
       )}

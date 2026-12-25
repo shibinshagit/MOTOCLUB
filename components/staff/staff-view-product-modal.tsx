@@ -293,7 +293,7 @@ export default function StaffViewProductModal({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="w-[96vw] max-w-5xl p-0 overflow-hidden bg-slate-50 flex flex-col max-h-[92vh] rounded-2xl shadow-2xl border-slate-200">
+        <DialogContent className="w-[94vw] max-w-3xl p-0 overflow-hidden bg-slate-50 flex flex-col max-h-[85vh] rounded-2xl shadow-2xl border-slate-200">
           {/* Header */}
           <DialogHeader className="px-5 sm:px-6 py-4 border-b border-slate-200 bg-white shrink-0 flex flex-row items-center justify-between pr-12">
             <div className="flex items-center gap-3 min-w-0">
