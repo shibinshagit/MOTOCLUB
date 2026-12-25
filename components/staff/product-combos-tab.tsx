@@ -156,126 +156,140 @@ export default function ProductCombosTab() {
           No product combos found. Click <strong>Create Combo</strong> to add one.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredCombos.map((combo) => {
-            const status = getComboStatus(combo)
-            const badge = STATUS_STYLES[status]
-            const savings = Math.max(0, combo.original_total - combo.combo_price)
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4">Combo</th>
+                  <th className="py-3 px-4">Products</th>
+                  <th className="py-3 px-4">Schedule</th>
+                  <th className="py-3 px-4">Pricing</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredCombos.map((combo) => {
+                  const status = getComboStatus(combo)
+                  const badge = STATUS_STYLES[status]
+                  const savings = Math.max(0, combo.original_total - combo.combo_price)
 
-            return (
-              <div
-                key={combo.id}
-                className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-3">
-                      {combo.image_url && (
-                        <img
-                          src={combo.image_url}
-                          alt={combo.name}
-                          className="h-12 w-12 rounded-lg object-cover border border-slate-200 shrink-0"
-                        />
-                      )}
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-semibold text-slate-900">{combo.name}</h3>
+                  return (
+                    <tr key={combo.id} className="hover:bg-slate-50/60 align-top">
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-start gap-3">
+                          {combo.image_url && (
+                            <img
+                              src={combo.image_url}
+                              alt={combo.name}
+                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          )}
+                          <div>
+                            <div className="font-semibold text-slate-900">{combo.name}</div>
+                            {combo.description && (
+                              <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
+                                {combo.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <div className="space-y-1 max-w-xs">
+                          {combo.items.map((item, idx) => (
+                            <div
+                              key={item.id || idx}
+                              className="flex items-center justify-between gap-3 text-xs text-slate-700"
+                            >
+                              <span className="truncate">
+                                {item.product_name}
+                                {item.variant_name ? ` (${item.variant_name})` : ""}
+                              </span>
+                              <span className="shrink-0 text-slate-500">
+                                {item.discount_percentage}% off → ₹
+                                {Number(item.offer_price).toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          {combo.start_date || combo.end_date ? (
+                            <span>
+                              {combo.start_date ? combo.start_date.slice(0, 10) : "Anytime"} →{" "}
+                              {combo.end_date ? combo.end_date.slice(0, 10) : "No end date"}
+                            </span>
+                          ) : (
+                            <span>Always active</span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-bold text-emerald-700">
+                            ₹{combo.combo_price.toLocaleString("en-IN")}
+                          </span>
+                          <span className="text-xs line-through text-slate-400">
+                            ₹{combo.original_total.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        {savings > 0 && (
+                          <p className="text-[11px] text-emerald-600 font-medium">
+                            Save ₹{savings.toLocaleString("en-IN")}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2.5">
+                          <Switch
+                            checked={combo.is_active}
+                            onCheckedChange={() => handleToggleActive(combo)}
+                            aria-label="Toggle combo active"
+                          />
                           <span
                             className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
                           >
                             {badge.label}
                           </span>
                         </div>
-                        {combo.description && (
-                          <p className="text-xs text-slate-500 mt-1">{combo.description}</p>
-                        )}
-                      </div>
-                    </div>
+                      </td>
 
-                    <div className="flex items-center gap-1">
-                      <Switch
-                        checked={combo.is_active}
-                        onCheckedChange={() => handleToggleActive(combo)}
-                        aria-label="Toggle combo active"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Date Range */}
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {combo.start_date || combo.end_date ? (
-                      <span>
-                        {combo.start_date ? combo.start_date.slice(0, 10) : "Anytime"} →{" "}
-                        {combo.end_date ? combo.end_date.slice(0, 10) : "No end date"}
-                      </span>
-                    ) : (
-                      <span>Always active (no date limit)</span>
-                    )}
-                  </div>
-
-                  {/* Items */}
-                  <div className="bg-slate-50 rounded-lg p-3 space-y-1.5">
-                    {combo.items.map((item, idx) => (
-                      <div
-                        key={item.id || idx}
-                        className="flex items-center justify-between text-xs text-slate-700"
-                      >
-                        <span className="truncate pr-2">
-                          {item.product_name}
-                          {item.variant_name ? ` (${item.variant_name})` : ""}
-                        </span>
-                        <span className="shrink-0 text-slate-500">
-                          {item.discount_percentage}% off → ₹
-                          {Number(item.offer_price).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-lg font-bold text-emerald-700">
-                        ₹{combo.combo_price.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-xs line-through text-slate-400">
-                        ₹{combo.original_total.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                    {savings > 0 && (
-                      <p className="text-[11px] text-emerald-600 font-medium">
-                        Save ₹{savings.toLocaleString("en-IN")}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setEditingCombo(combo)
-                        setIsModalOpen(true)
-                      }}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                      onClick={() => handleDelete(combo)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingCombo(combo)
+                              setIsModalOpen(true)
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                            onClick={() => handleDelete(combo)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

@@ -362,7 +362,7 @@ export default function ComboFormModal({
                   </label>
                 )}
                 <p className="text-xs text-slate-500">
-                  Upload a combo banner or thumbnail image. Stored in Vercel Blob.
+                  Upload a combo banner or thumbnail image.
                 </p>
               </div>
             </div>
