@@ -5,11 +5,15 @@ import { getStaffSession } from "@/lib/staff-session"
 import { createComboApprovalNotification } from "@/app/actions/notification-actions"
 import {
   ComboFormInput,
+  ComboOrderItemInput,
+  ComboOrderPricingResult,
   ComboProductOption,
   ProductCombo,
   ProductComboItem,
   calculateComboTotals,
+  calculateCustomerComboPricing,
   calculateOfferPrice,
+  isComboLive,
 } from "@/lib/combo-utils"
 
 export async function getComboProductOptions(search = ""): Promise<{
@@ -836,5 +840,69 @@ export async function getApprovedLiveCombos(deviceId?: number): Promise<{
     return { success: true, combos }
   } catch (error: any) {
     return { success: false, error: error.message || "Failed to load live combos" }
+  }
+}
+
+export async function verifyComboOrderPricing(
+  comboId: number,
+  selectedItems: ComboOrderItemInput[]
+): Promise<{
+  success: boolean
+  pricing?: ComboOrderPricingResult
+  error?: string
+}> {
+  try {
+    const [comboRow] = await sql`
+      SELECT
+        id, name, is_active,
+        start_date::text AS start_date,
+        end_date::text AS end_date,
+        approval_status
+      FROM product_combos
+      WHERE id = ${comboId}
+      LIMIT 1
+    `
+
+    if (!comboRow) {
+      return { success: false, error: "Combo not found" }
+    }
+
+    if (
+      !isComboLive({
+        is_active: Boolean(comboRow.is_active),
+        start_date: comboRow.start_date,
+        end_date: comboRow.end_date,
+        approval_status: comboRow.approval_status,
+      })
+    ) {
+      return { success: false, error: "Combo is not currently active or approved" }
+    }
+
+    const itemRows = await sql`
+      SELECT
+        id, combo_id, product_id, variant_id, quantity,
+        discount_percentage::numeric AS discount_percentage,
+        original_price::numeric AS original_price,
+        offer_price::numeric AS offer_price
+      FROM product_combo_items
+      WHERE combo_id = ${comboId}
+      ORDER BY id ASC
+    `
+
+    const comboItems: ProductComboItem[] = itemRows.map((row: any) => ({
+      id: Number(row.id),
+      combo_id: Number(row.combo_id),
+      product_id: Number(row.product_id),
+      variant_id: row.variant_id ? Number(row.variant_id) : null,
+      quantity: Number(row.quantity),
+      discount_percentage: Number(row.discount_percentage),
+      original_price: Number(row.original_price),
+      offer_price: Number(row.offer_price),
+    }))
+
+    const pricing = calculateCustomerComboPricing(comboItems, selectedItems)
+    return { success: true, pricing }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to verify combo pricing" }
   }
 }
