@@ -782,7 +782,7 @@ export function Dashboard({
         case "platform":
           return <PlatformTab userId={device?.id ?? 0} />
         case "combo-approvals":
-          return <ComboApprovalsTab deviceId={device?.id} />
+          return <ComboApprovalsTab deviceId={device?.id ?? undefined} />
         case "master":
           return <MasterDataTab userId={device?.id ?? 0} />
         case "home":
