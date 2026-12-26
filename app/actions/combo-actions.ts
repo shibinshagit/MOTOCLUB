@@ -546,6 +546,104 @@ export async function getPendingComboApprovals(): Promise<{
   }
 }
 
+export async function getApprovedComboApprovals(): Promise<{
+  success: boolean
+  combos?: ProductCombo[]
+  error?: string
+}> {
+  try {
+    const combosRows = await sql`
+      SELECT
+        id,
+        name,
+        description,
+        image_url,
+        original_total::numeric AS original_total,
+        calculated_total::numeric AS calculated_total,
+        combo_price::numeric AS combo_price,
+        is_active,
+        start_date::text AS start_date,
+        end_date::text AS end_date,
+        approval_status,
+        reviewed_by,
+        reviewed_at::text AS reviewed_at,
+        rejection_reason,
+        created_by,
+        created_at::text AS created_at,
+        updated_at::text AS updated_at
+      FROM product_combos
+      WHERE approval_status = 'approved'
+      ORDER BY reviewed_at DESC NULLS LAST, created_at DESC
+    `
+
+    const comboIds = combosRows.map((c: any) => c.id)
+    let itemRows: any[] = []
+    if (comboIds.length > 0) {
+      itemRows = await sql`
+        SELECT
+          pci.id,
+          pci.combo_id,
+          pci.product_id,
+          pci.variant_id,
+          pci.quantity,
+          pci.discount_percentage::numeric AS discount_percentage,
+          pci.original_price::numeric AS original_price,
+          pci.offer_price::numeric AS offer_price,
+          p.name AS product_name,
+          pv.name AS variant_name
+        FROM product_combo_items pci
+        JOIN products p ON p.id = pci.product_id
+        LEFT JOIN product_variants pv ON pv.id = pci.variant_id
+        WHERE pci.combo_id = ANY(${comboIds})
+        ORDER BY pci.id ASC
+      `
+    }
+
+    const itemsByCombo = new Map<number, ProductComboItem[]>()
+    for (const row of itemRows) {
+      const list = itemsByCombo.get(row.combo_id) || []
+      list.push({
+        id: Number(row.id),
+        combo_id: Number(row.combo_id),
+        product_id: Number(row.product_id),
+        variant_id: row.variant_id ? Number(row.variant_id) : null,
+        quantity: Number(row.quantity),
+        discount_percentage: Number(row.discount_percentage),
+        original_price: Number(row.original_price),
+        offer_price: Number(row.offer_price),
+        product_name: row.product_name,
+        variant_name: row.variant_name,
+      })
+      itemsByCombo.set(row.combo_id, list)
+    }
+
+    const combos: ProductCombo[] = combosRows.map((c: any) => ({
+      id: Number(c.id),
+      name: c.name,
+      description: c.description,
+      image_url: c.image_url,
+      original_total: Number(c.original_total),
+      calculated_total: Number(c.calculated_total),
+      combo_price: Number(c.combo_price),
+      is_active: Boolean(c.is_active),
+      start_date: c.start_date,
+      end_date: c.end_date,
+      approval_status: c.approval_status || "approved",
+      reviewed_by: c.reviewed_by ? Number(c.reviewed_by) : null,
+      reviewed_at: c.reviewed_at,
+      rejection_reason: c.rejection_reason,
+      created_by: c.created_by ? Number(c.created_by) : null,
+      created_at: c.created_at,
+      updated_at: c.updated_at,
+      items: itemsByCombo.get(Number(c.id)) || [],
+    }))
+
+    return { success: true, combos }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to load approved combos" }
+  }
+}
+
 export async function approveProductCombo(
   id: number,
   adminId?: number | null

@@ -18,6 +18,7 @@ import {
   UserCircle2,
   LogOut,
   Store,
+  Layers,
   Flame,
   Database,
   CalendarDays,
@@ -51,6 +52,7 @@ import TransferTab from "./transfer-tab"
 import AccountingTab from "./accounting-tab"
 import SupplierTab from "./supplier-tab"
 import PlatformTab from "./platform-tab"
+import ComboApprovalsTab from "@/components/admin/combo-approvals-tab"
 import MasterDataTab from "./master-data-tab"
 import AttendanceTab from "./attendance-tab"
 import SalesOrdersTab from "./sales-orders-tab"
@@ -200,7 +202,7 @@ export function Dashboard({
       const isAdminSession = !activeStaff || activeStaff.role === "admin"
 
       // Admin Dashboard is strictly reserved for Admin sessions
-      if (tabId === "admin-dashboard") {
+      if (tabId === "admin-dashboard" || tabId === "combo-approvals") {
         return Boolean(isAdminSession)
       }
 
@@ -281,6 +283,7 @@ export function Dashboard({
     { id: "supplier", icon: <Truck className="h-4 w-4" />, label: "Suppliers" },
     { id: "transfer", icon: <ArrowRightLeft className="h-4 w-4" />, label: "Transfers" },
     { id: "platform", icon: <Store className="h-4 w-4" />, label: "Platforms" },
+    { id: "combo-approvals", icon: <Layers className="h-4 w-4" />, label: "Combos" },
     { id: "master", icon: <Database className="h-4 w-4" />, label: "Master Data" },
     { id: "admin-dashboard", icon: <LayoutDashboard className="h-4 w-4" />, label: "Dashboard" },
   ]
@@ -290,7 +293,7 @@ export function Dashboard({
     isPurchaseManager && onlyPosUpdatedSales && !hideProductsToPurchaseTab
       ? ["products-to-purchase", "sale", "purchase", "master"]
       : ["sale", ...(onlyPosUpdatedSales && !hideProductsToPurchaseTab ? ["products-to-purchase"] : []), "purchase", "master"]
-  const secondaryTabs = ["customer", "crm-leads", "attendance", "supplier", "transfer", "platform", "admin-dashboard"]
+  const secondaryTabs = ["customer", "crm-leads", "attendance", "supplier", "transfer", "platform", "combo-approvals", "admin-dashboard"]
 
   // Filtered navigation items based on permission
   const allowedNavItems = useMemo(() => navItems.filter((item: any) => canAccessTab(item.id)), [canAccessTab])
@@ -778,6 +781,8 @@ export function Dashboard({
           return <AccountingTab userId={device?.id ?? 0} companyId={companyId} deviceId={deviceId || 0} />
         case "platform":
           return <PlatformTab userId={device?.id ?? 0} />
+        case "combo-approvals":
+          return <ComboApprovalsTab />
         case "master":
           return <MasterDataTab userId={device?.id ?? 0} />
         case "home":
