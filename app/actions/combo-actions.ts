@@ -226,6 +226,7 @@ export async function getProductCombos(): Promise<{
         offer_price: Number(row.offer_price),
         product_name: row.product_name,
         variant_name: row.variant_name,
+        cost_price: Number(row.cost_price) || 0,
       })
       itemsByCombo.set(row.combo_id, list)
     }
@@ -558,6 +559,7 @@ export async function getPendingComboApprovals(deviceId?: number): Promise<{
         offer_price: Number(row.offer_price),
         product_name: row.product_name,
         variant_name: row.variant_name,
+        cost_price: Number(row.cost_price) || 0,
       })
       itemsByCombo.set(row.combo_id, list)
     }
@@ -661,6 +663,7 @@ export async function getApprovedComboApprovals(deviceId?: number): Promise<{
         offer_price: Number(row.offer_price),
         product_name: row.product_name,
         variant_name: row.variant_name,
+        cost_price: Number(row.cost_price) || 0,
       })
       itemsByCombo.set(row.combo_id, list)
     }
@@ -789,7 +792,8 @@ export async function getApprovedLiveCombos(deviceId?: number): Promise<{
           pci.discount_percentage::numeric AS discount_percentage,
           pci.original_price::numeric AS original_price,
           pci.offer_price::numeric AS offer_price,
-          p.name AS product_name, pv.name AS variant_name
+          p.name AS product_name, pv.name AS variant_name,
+          COALESCE(NULLIF(pv.wholesale_price, 0), p.wholesale_price, 0)::numeric AS cost_price
         FROM product_combo_items pci
         JOIN products p ON p.id = pci.product_id
         LEFT JOIN product_variants pv ON pv.id = pci.variant_id
@@ -812,6 +816,7 @@ export async function getApprovedLiveCombos(deviceId?: number): Promise<{
         offer_price: Number(row.offer_price),
         product_name: row.product_name,
         variant_name: row.variant_name,
+        cost_price: Number(row.cost_price) || 0,
       })
       itemsByCombo.set(row.combo_id, list)
     }

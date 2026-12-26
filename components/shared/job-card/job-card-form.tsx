@@ -482,7 +482,7 @@ export function JobCardForm({
       quantity: item.quantity,
       price: item.applied_unit_price,
       msp: item.applied_unit_price,
-      costPrice: 0,
+      costPrice: item.cost_price || 0,
       comboId: combo.id,
       comboName: combo.name,
       comboOriginalPrice: item.original_price,
@@ -1256,41 +1256,52 @@ export function JobCardForm({
       <Card className="shadow-sm border-gray-200">
         <CardHeader className="border-b bg-gray-50/50 py-3 sm:py-4 flex flex-row items-center justify-between">
           <CardTitle className="text-base font-semibold text-gray-900">Product Line Items</CardTitle>
-          {canCreateProducts && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const emptyRow = products.find((p) => p.productId === null)
-              if (emptyRow) {
-                setActiveRowIdForNewProduct(emptyRow.id)
-              } else {
-                const newRowId = crypto.randomUUID()
-                setProducts((prev) => [
-                  ...prev,
-                  {
-                    id: newRowId,
-                    productId: null,
-                    productName: "",
-                    productObj: null,
-                    variantId: null,
-                    variantName: "",
-                    quantity: 1,
-                    price: 0,
-                    msp: 0,
-                    costPrice: 0,
-                  },
-                ])
-                setActiveRowIdForNewProduct(newRowId)
-              }
-              setIsNewProductModalOpen(true)
-            }}
-            className="h-8 text-xs font-medium border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
-          >
-            <Plus className="mr-1 h-3.5 w-3.5" /> Add New Product
-          </Button>
-          )}
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsComboModalOpen(true)}
+              className="h-8 text-xs font-medium border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" /> Add Combo
+            </Button>
+            {canCreateProducts && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const emptyRow = products.find((p) => !p.productId)
+                  if (emptyRow) {
+                    setActiveRowIdForNewProduct(emptyRow.id)
+                  } else {
+                    const newRowId = crypto.randomUUID()
+                    setProducts([
+                      ...products,
+                      {
+                        id: newRowId,
+                        productId: null,
+                        productName: "",
+                        productObj: null,
+                        variantId: null,
+                        variantName: "",
+                        quantity: 1,
+                        price: 0,
+                        msp: 0,
+                        costPrice: 0,
+                      },
+                    ])
+                    setActiveRowIdForNewProduct(newRowId)
+                  }
+                  setIsNewProductModalOpen(true)
+                }}
+                className="h-8 text-xs font-medium border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" /> Add New Product
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
           
@@ -1502,14 +1513,9 @@ export function JobCardForm({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button type="button" variant="outline" onClick={addProductRow} className="flex-1 border-dashed border-gray-300 hover:border-gray-400 hover:bg-gray-50/50">
-              <Plus className="h-4 w-4 mr-2 text-gray-500" /> Add Product Row
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setIsComboModalOpen(true)} className="sm:w-auto border-dashed border-indigo-300 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50/50">
-              <Layers className="h-4 w-4 mr-2" /> Add Combo
-            </Button>
-          </div>
+          <Button type="button" variant="outline" onClick={addProductRow} className="w-full border-dashed border-gray-300 hover:border-gray-400 hover:bg-gray-50/50">
+            <Plus className="h-4 w-4 mr-2 text-gray-500" /> Add Product Row
+          </Button>
 
           <SelectComboModal
             isOpen={isComboModalOpen}

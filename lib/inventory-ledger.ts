@@ -133,7 +133,7 @@ export async function syncActiveBatchCost(
   if (targetCost == null) return
 
   const numericCost = Number(targetCost)
-  if (!Number.isFinite(numericCost)) return
+  if (!Number.isFinite(numericCost) || numericCost <= 0) return
 
   if (variantId != null) {
     await query`

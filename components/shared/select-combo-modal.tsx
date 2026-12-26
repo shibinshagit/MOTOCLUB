@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
+import { createPortal } from "react-dom"
 import { X, Search, Layers, CheckCircle2, AlertCircle, Loader2, ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +17,7 @@ export interface SelectedComboOrderItem extends ComboOrderEvaluatedItem {
   combo_name: string
   product_name: string
   variant_name?: string | null
+  cost_price: number
 }
 
 interface SelectComboModalProps {
@@ -82,7 +84,7 @@ export default function SelectComboModal({
     return calculateCustomerComboPricing(selectedCombo.items, selectedInputs)
   }, [selectedCombo, itemSelections])
 
-  if (!isOpen) return null
+  if (!isOpen || typeof document === "undefined") return null
 
   const filteredCombos = combos.filter((c) =>
     !searchQuery.trim()
@@ -104,15 +106,16 @@ export default function SelectComboModal({
         combo_name: selectedCombo.name,
         product_name: meta?.product_name || "Product",
         variant_name: meta?.variant_name || null,
+        cost_price: Number(meta?.cost_price) || 0,
       }
     })
     onAddComboItems(selectedCombo, result)
     onClose()
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-black/50 p-4 pointer-events-auto"
       onClick={onClose}
     >
       <div
@@ -338,6 +341,7 @@ export default function SelectComboModal({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

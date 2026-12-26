@@ -31,6 +31,7 @@ export interface ProductComboItem {
   offer_price: number
   product_name?: string
   variant_name?: string | null
+  cost_price?: number
   variants?: ComboVariantInfo[]
 }
 

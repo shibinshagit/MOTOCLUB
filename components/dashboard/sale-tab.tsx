@@ -748,7 +748,7 @@ export default function SaleTab({
       variantName: item.variant_name || undefined,
       quantity: item.quantity,
       price: item.applied_unit_price,
-      cost: 0,
+      cost: item.cost_price || 0,
       stock: 0,
       total: Number((item.applied_unit_price * item.quantity).toFixed(2)),
       notes: "",
