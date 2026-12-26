@@ -262,9 +262,18 @@ export default function ComboFormModal({
                 <Label htmlFor="combo-active" className="text-sm font-medium">
                   Active Status
                 </Label>
-                <p className="text-xs text-slate-500">Enable or disable this combo</p>
+                <p className="text-xs text-slate-500">
+                  {editingCombo?.approval_status === "approved"
+                    ? "Enable or disable this combo"
+                    : "Available after admin approval"}
+                </p>
               </div>
-              <Switch id="combo-active" checked={isActive} onCheckedChange={setIsActive} />
+              <Switch
+                id="combo-active"
+                checked={editingCombo?.approval_status === "approved" ? isActive : false}
+                disabled={editingCombo?.approval_status !== "approved"}
+                onCheckedChange={setIsActive}
+              />
             </div>
 
             <div className="space-y-2">

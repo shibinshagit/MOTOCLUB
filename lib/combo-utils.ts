@@ -1,5 +1,5 @@
 export type ComboStatus = "active" | "inactive" | "scheduled" | "expired"
-export type ComboApprovalStatus = "pending" | "approved" | "rejected"
+export type ComboApprovalStatus = "draft" | "pending" | "approved" | "rejected"
 
 export interface ComboVariantInfo {
   id: number

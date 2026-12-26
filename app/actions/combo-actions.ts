@@ -304,12 +304,12 @@ export async function createProductCombo(input: ComboFormInput): Promise<{
           ${totals.originalTotal},
           ${totals.calculatedTotal},
           ${totals.comboPrice},
-          ${Boolean(input.is_active)},
+          false,
           ${input.start_date || null},
           ${input.end_date || null},
           ${deviceId},
           ${companyId},
-          'pending',
+          'draft',
           ${session?.staffId || null}
         )
         RETURNING id
@@ -377,10 +377,10 @@ export async function updateProductCombo(id: number, input: ComboFormInput): Pro
           original_total = ${totals.originalTotal},
           calculated_total = ${totals.calculatedTotal},
           combo_price = ${totals.comboPrice},
-          is_active = ${Boolean(input.is_active)},
+          is_active = false,
           start_date = ${input.start_date || null},
           end_date = ${input.end_date || null},
-          approval_status = 'pending',
+          approval_status = 'draft',
           reviewed_by = NULL,
           reviewed_at = NULL,
           rejection_reason = NULL,
@@ -425,6 +425,10 @@ export async function toggleComboStatus(id: number, isActive: boolean): Promise<
   error?: string
 }> {
   try {
+    const [existing] = await sql`SELECT approval_status FROM product_combos WHERE id = ${id} LIMIT 1`
+    if (!existing || existing.approval_status !== "approved") {
+      return { success: false, error: "Only approved combos can be activated or deactivated" }
+    }
     await sql`
       UPDATE product_combos
       SET is_active = ${isActive}, updated_at = CURRENT_TIMESTAMP
@@ -445,6 +449,25 @@ export async function deleteProductCombo(id: number): Promise<{
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message || "Failed to delete product combo" }
+  }
+}
+
+export async function requestComboApproval(id: number): Promise<{
+  success: boolean
+  error?: string
+}> {
+  try {
+    await sql`
+      UPDATE product_combos
+      SET
+        approval_status = 'pending',
+        rejection_reason = NULL,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${id}
+    `
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, error: error.message || "Failed to request combo approval" }
   }
 }
 
@@ -653,6 +676,7 @@ export async function approveProductCombo(
       UPDATE product_combos
       SET
         approval_status = 'approved',
+        is_active = true,
         reviewed_by = ${adminId || null},
         reviewed_at = CURRENT_TIMESTAMP,
         rejection_reason = NULL,

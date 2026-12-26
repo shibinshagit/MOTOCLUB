@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Layers, Check, X, Calendar, Loader2 } from "lucide-react"
+import { Layers, Check, X, Calendar, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/components/ui/use-toast"
@@ -77,7 +77,6 @@ export default function ComboApprovalsTab() {
     if (!rejectingCombo) return
     if (!rejectReason.trim()) {
       toast({
-        title: "Error",
         description: "Please enter a rejection reason",
         variant: "destructive",
       })
@@ -115,7 +114,17 @@ export default function ComboApprovalsTab() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={loadData}
+            disabled={isLoading}
+          >
+            <RefreshCw className={`h-4 w-4 mr-1.5 ${isLoading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
           <Button
             size="sm"
             variant={activeTab === "requests" ? "secondary" : "ghost"}
@@ -132,6 +141,7 @@ export default function ComboApprovalsTab() {
           >
             Approved ({approvedCombos.length})
           </Button>
+          </div>
         </div>
       </div>
 
@@ -145,95 +155,110 @@ export default function ComboApprovalsTab() {
             No pending combos waiting for approval.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {pendingCombos.map((combo) => (
-              <div
-                key={combo.id}
-                className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start gap-3">
-                    {combo.image_url && (
-                      <img
-                        src={combo.image_url}
-                        alt={combo.name}
-                        className="h-12 w-12 rounded-lg object-cover border border-slate-200 shrink-0"
-                      />
-                    )}
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{combo.name}</h3>
-                      {combo.description && (
-                        <p className="text-xs text-slate-500 mt-0.5">{combo.description}</p>
-                      )}
-                    </div>
-                  </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                    <th className="py-3 px-4">Combo</th>
+                    <th className="py-3 px-4">Schedule</th>
+                    <th className="py-3 px-4">Pricing</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {pendingCombos.map((combo) => {
+                    const savings = Math.max(0, combo.original_total - combo.combo_price)
 
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Calendar className="h-3.5 w-3.5" />
-                    <span>
-                      {combo.start_date ? combo.start_date.slice(0, 10) : "Anytime"} →{" "}
-                      {combo.end_date ? combo.end_date.slice(0, 10) : "No end date"}
-                    </span>
-                  </div>
-
-                  <div className="bg-slate-50 rounded-lg p-3 space-y-1.5">
-                    {combo.items.map((item, idx) => (
-                      <div
-                        key={item.id || idx}
-                        className="flex items-center justify-between text-xs text-slate-700"
+                    return (
+                      <tr
+                        key={combo.id}
+                        onClick={() => setSelectedCombo(combo)}
+                        className="hover:bg-slate-50/80 align-middle cursor-pointer"
                       >
-                        <span className="truncate pr-2">
-                          {item.product_name}
-                          {item.variant_name ? ` (${item.variant_name})` : ""}
-                        </span>
-                        <span className="shrink-0 text-slate-500">
-                          {item.discount_percentage}% off → ₹
-                          {Number(item.offer_price).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3">
+                            {combo.image_url && (
+                              <img
+                                src={combo.image_url}
+                                alt={combo.name}
+                                className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                              />
+                            )}
+                            <div>
+                              <div className="font-semibold text-slate-900">{combo.name}</div>
+                              {combo.description && (
+                                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
+                                  {combo.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs line-through text-slate-400 mr-2">
-                      ₹{combo.original_total.toLocaleString("en-IN")}
-                    </span>
-                    <span className="text-base font-bold text-emerald-700">
-                      ₹{combo.combo_price.toLocaleString("en-IN")}
-                    </span>
-                  </div>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                            <span>
+                              {combo.start_date ? combo.start_date.slice(0, 10) : "Anytime"} →{" "}
+                              {combo.end_date ? combo.end_date.slice(0, 10) : "No end date"}
+                            </span>
+                          </div>
+                        </td>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      disabled={processingId === combo.id}
-                      onClick={() => {
-                        setRejectingCombo(combo)
-                        setRejectReason("")
-                      }}
-                    >
-                      <X className="h-4 w-4 mr-1" /> Reject
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={processingId === combo.id}
-                      onClick={() => handleApprove(combo)}
-                    >
-                      {processingId === combo.id ? (
-                        <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                      ) : (
-                        <Check className="h-4 w-4 mr-1" />
-                      )}
-                      Approve
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex flex-col">
+                            <span className="text-xs line-through text-slate-400">
+                              ₹{combo.original_total.toLocaleString("en-IN")}
+                            </span>
+                            <span className="font-bold text-emerald-700">
+                              ₹{combo.combo_price.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          {savings > 0 && (
+                            <p className="text-[11px] text-emerald-600 font-medium">
+                              Save ₹{savings.toLocaleString("en-IN")}
+                            </p>
+                          )}
+                        </td>
+
+                        <td
+                          className="py-3.5 px-4 whitespace-nowrap text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              disabled={processingId === combo.id}
+                              onClick={() => {
+                                setRejectingCombo(combo)
+                                setRejectReason("")
+                              }}
+                            >
+                              <X className="h-4 w-4 mr-1" /> Reject
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={processingId === combo.id}
+                              onClick={() => handleApprove(combo)}
+                            >
+                              {processingId === combo.id ? (
+                                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                              ) : (
+                                <Check className="h-4 w-4 mr-1" />
+                              )}
+                              Approve
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )
       ) : approvedCombos.length === 0 ? (
@@ -448,7 +473,6 @@ export default function ComboApprovalsTab() {
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Enter reason for rejection..."
-              required
               autoFocus
             />
             <div className="flex justify-end gap-2">

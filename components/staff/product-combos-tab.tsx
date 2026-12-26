@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2, X } from "lucide-react"
+import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2, X, Send, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -10,6 +10,7 @@ import { ComboApprovalStatus, ComboStatus, ProductCombo, getComboStatus } from "
 import {
   deleteProductCombo,
   getProductCombos,
+  requestComboApproval,
   toggleComboStatus,
 } from "@/app/actions/combo-actions"
 import ComboFormModal from "./combo-form-modal"
@@ -24,6 +25,7 @@ const STATUS_STYLES: Record<ComboStatus, { label: string; className: string }> =
 }
 
 const APPROVAL_STYLES: Record<ComboApprovalStatus, { label: string; className: string }> = {
+  draft: { label: "Draft", className: "bg-slate-100 text-slate-700" },
   pending: { label: "Pending", className: "bg-amber-100 text-amber-800" },
   approved: { label: "Approved", className: "bg-emerald-100 text-emerald-800" },
   rejected: { label: "Rejected", className: "bg-red-100 text-red-800" },
@@ -34,7 +36,9 @@ export default function ProductCombosTab() {
   const [combos, setCombos] = useState<ProductCombo[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<"all" | ComboStatus>("all")
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | ComboStatus | "approved" | "rejected"
+  >("all")
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCombo, setEditingCombo] = useState<ProductCombo | null>(null)
   const [selectedCombo, setSelectedCombo] = useState<ProductCombo | null>(null)
@@ -101,7 +105,11 @@ export default function ProductCombosTab() {
       combo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       combo.items.some((i) => i.product_name?.toLowerCase().includes(searchQuery.toLowerCase()))
     const status = getComboStatus(combo)
-    const matchesStatus = statusFilter === "all" || status === statusFilter
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "approved" || statusFilter === "rejected"
+        ? combo.approval_status === statusFilter
+        : status === statusFilter)
     return matchesSearch && matchesStatus
   })
 
@@ -130,15 +138,25 @@ export default function ProductCombosTab() {
           </div>
         </div>
 
-        <Button
-          onClick={() => {
-            setEditingCombo(null)
-            setIsModalOpen(true)
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Create Combo
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={loadCombos}
+            disabled={isLoading}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button
+            onClick={() => {
+              setEditingCombo(null)
+              setIsModalOpen(true)
+            }}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Create Combo
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -154,7 +172,9 @@ export default function ProductCombosTab() {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {(["all", "active", "scheduled", "expired", "inactive"] as const).map((status) => (
+          {(
+            ["all", "approved", "rejected", "active", "scheduled", "expired", "inactive"] as const
+          ).map((status) => (
             <Button
               key={status}
               size="sm"
@@ -194,7 +214,7 @@ export default function ProductCombosTab() {
                 {paginatedCombos.map((combo) => {
                   const status = getComboStatus(combo)
                   const badge = STATUS_STYLES[status]
-                  const approvalBadge = APPROVAL_STYLES[combo.approval_status || "pending"]
+                  const approvalBadge = APPROVAL_STYLES[combo.approval_status || "draft"]
                   const savings = Math.max(0, combo.original_total - combo.combo_price)
 
                   return (
@@ -257,17 +277,20 @@ export default function ProductCombosTab() {
                         className="py-3.5 px-4 whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Switch
-                            checked={combo.is_active}
-                            onCheckedChange={() => handleToggleActive(combo)}
-                            aria-label="Toggle combo active"
-                          />
-                          <span
-                            className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <div className="flex items-center gap-2.5">
+                            <Switch
+                              checked={combo.is_active}
+                              disabled={combo.approval_status !== "approved"}
+                              onCheckedChange={() => handleToggleActive(combo)}
+                              aria-label="Toggle combo active"
+                            />
+                            <span
+                              className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
                           <span
                             className={`text-xs font-medium px-2 py-0.5 rounded-full ${approvalBadge.className}`}
                           >
@@ -281,6 +304,34 @@ export default function ProductCombosTab() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
+                          {(combo.approval_status === "draft" ||
+                            combo.approval_status === "rejected" ||
+                            !combo.approval_status) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Request Approval"
+                              aria-label="Request Approval"
+                              onClick={async () => {
+                                const res = await requestComboApproval(combo.id)
+                                if (res.success) {
+                                  toast({
+                                    title: "Requested",
+                                    description: `"${combo.name}" sent for admin approval.`,
+                                  })
+                                  loadCombos()
+                                } else {
+                                  toast({
+                                    title: "Error",
+                                    description: res.error || "Failed to request approval",
+                                    variant: "destructive",
+                                  })
+                                }
+                              }}
+                            >
+                              <Send className="h-4 w-4 text-blue-600" />
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"
