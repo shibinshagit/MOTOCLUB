@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Layers, Check, X, Calendar, Loader2, RefreshCw } from "lucide-react"
+import { Layers, Check, X, Calendar, Loader2, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react"
+import { TableRowsInput } from "@/components/ui/table-rows-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/components/ui/use-toast"
@@ -30,6 +31,8 @@ export default function ComboApprovalsTab() {
   const [rejectingCombo, setRejectingCombo] = useState<ProductCombo | null>(null)
   const [rejectReason, setRejectReason] = useState("")
   const [selectedCombo, setSelectedCombo] = useState<ProductCombo | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(10)
 
   const loadData = useCallback(async () => {
     setIsLoading(true)
@@ -55,6 +58,17 @@ export default function ComboApprovalsTab() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [activeTab])
+
+  const activeList = activeTab === "requests" ? pendingCombos : approvedCombos
+  const totalPages = Math.max(1, Math.ceil(activeList.length / itemsPerPage))
+  const safePage = Math.min(currentPage, totalPages)
+  const startIndex = (safePage - 1) * itemsPerPage
+  const paginatedPendingCombos = pendingCombos.slice(startIndex, startIndex + itemsPerPage)
+  const paginatedApprovedCombos = approvedCombos.slice(startIndex, startIndex + itemsPerPage)
 
   const handleApprove = async (combo: ProductCombo) => {
     setProcessingId(combo.id)
@@ -167,7 +181,7 @@ export default function ComboApprovalsTab() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {pendingCombos.map((combo) => {
+                  {paginatedPendingCombos.map((combo) => {
                     const savings = Math.max(0, combo.original_total - combo.combo_price)
 
                     return (
@@ -259,6 +273,50 @@ export default function ComboApprovalsTab() {
                 </tbody>
               </table>
             </div>
+            {pendingCombos.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50 gap-4">
+                <div className="text-xs text-slate-500">
+                  Showing <span className="font-medium text-slate-700">{startIndex + 1}</span> to{" "}
+                  <span className="font-medium text-slate-700">
+                    {Math.min(startIndex + itemsPerPage, pendingCombos.length)}
+                  </span>{" "}
+                  of <span className="font-medium text-slate-700">{pendingCombos.length}</span> results
+                </div>
+                <div className="flex items-center gap-2">
+                  <TableRowsInput
+                    value={itemsPerPage}
+                    onChange={(val) => {
+                      setItemsPerPage(val)
+                      setCurrentPage(1)
+                    }}
+                    disabled={isLoading}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1 || isLoading}
+                    className="h-8 text-xs px-3"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+                    Previous
+                  </Button>
+                  <div className="text-xs font-medium text-slate-600 min-w-[2rem] text-center">
+                    {safePage}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages || isLoading}
+                    className="h-8 text-xs px-3"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )
       ) : approvedCombos.length === 0 ? (
@@ -278,7 +336,7 @@ export default function ComboApprovalsTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {approvedCombos.map((combo) => {
+                {paginatedApprovedCombos.map((combo) => {
                   const status = getComboStatus(combo)
                   const badge = STATUS_STYLES[status]
                   const savings = Math.max(0, combo.original_total - combo.combo_price)
@@ -348,12 +406,56 @@ export default function ComboApprovalsTab() {
               </tbody>
             </table>
           </div>
+          {approvedCombos.length > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50 gap-4">
+              <div className="text-xs text-slate-500">
+                Showing <span className="font-medium text-slate-700">{startIndex + 1}</span> to{" "}
+                <span className="font-medium text-slate-700">
+                  {Math.min(startIndex + itemsPerPage, approvedCombos.length)}
+                </span>{" "}
+                of <span className="font-medium text-slate-700">{approvedCombos.length}</span> results
+              </div>
+              <div className="flex items-center gap-2">
+                <TableRowsInput
+                  value={itemsPerPage}
+                  onChange={(val) => {
+                    setItemsPerPage(val)
+                    setCurrentPage(1)
+                  }}
+                  disabled={isLoading}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1 || isLoading}
+                  className="h-8 text-xs px-3"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+                  Previous
+                </Button>
+                <div className="text-xs font-medium text-slate-600 min-w-[2rem] text-center">
+                  {safePage}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages || isLoading}
+                  className="h-8 text-xs px-3"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {selectedCombo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setSelectedCombo(null)}
         >
           <div
@@ -458,7 +560,7 @@ export default function ComboApprovalsTab() {
 
       {rejectingCombo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setRejectingCombo(null)}
         >
           <form

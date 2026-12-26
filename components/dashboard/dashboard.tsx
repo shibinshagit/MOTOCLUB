@@ -874,7 +874,6 @@ export function Dashboard({
               {company?.name || "Company"}
             </span>
             <div className="flex items-center">
-              <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-green-500 rounded-full mr-1 sm:mr-2 animate-pulse flex-shrink-0"></div>
               <span className="text-[10px] sm:text-xs text-gray-500 truncate max-w-[100px] sm:max-w-none">
                 {isPurchaseManager
                   ? (activeStaff?.name || "Purchase Manager")

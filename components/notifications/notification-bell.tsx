@@ -414,6 +414,12 @@ export function NotificationBell({
             Attendance Request
           </Badge>
         )
+      case "combo_approval_request":
+        return (
+          <Badge className="bg-indigo-100 hover:bg-indigo-100 text-indigo-700 border-0 flex items-center gap-1 font-semibold text-[11px] px-2 py-0.5">
+            Combo Approval Request
+          </Badge>
+        )
       default:
         return (
           <Badge className="bg-slate-100 text-slate-700 border-0 text-[11px] px-2 py-0.5">

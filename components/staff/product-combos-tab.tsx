@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2, X, Send, RefreshCw } from "lucide-react"
+import { Layers, Plus, Search, Pencil, Trash2, Calendar, Loader2, X, Send, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react"
+import { TableRowsInput } from "@/components/ui/table-rows-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -360,49 +361,45 @@ export default function ProductCombosTab() {
           </div>
 
           {filteredCombos.length > 0 && (
-            <div className="border-t border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 bg-slate-50/50">
-              <div className="flex items-center gap-3">
-                <span>
-                  Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, filteredCombos.length)} of{" "}
-                  {filteredCombos.length}
-                </span>
-                <label className="flex items-center gap-1.5">
-                  <span>Rows:</span>
-                  <select
-                    value={itemsPerPage}
-                    onChange={(e) => {
-                      setItemsPerPage(Number(e.target.value))
-                      setCurrentPage(1)
-                    }}
-                    className="border border-slate-200 rounded px-1.5 py-1 bg-white text-slate-700"
-                  >
-                    {[10, 25, 50, 100].map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+            <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50 gap-4">
+              <div className="text-xs text-slate-500">
+                Showing <span className="font-medium text-slate-700">{startIndex + 1}</span> to{" "}
+                <span className="font-medium text-slate-700">
+                  {Math.min(startIndex + itemsPerPage, filteredCombos.length)}
+                </span>{" "}
+                of <span className="font-medium text-slate-700">{filteredCombos.length}</span> results
               </div>
               <div className="flex items-center gap-2">
+                <TableRowsInput
+                  value={itemsPerPage}
+                  onChange={(val) => {
+                    setItemsPerPage(val)
+                    setCurrentPage(1)
+                  }}
+                  disabled={isLoading}
+                />
                 <Button
-                  size="sm"
                   variant="outline"
-                  disabled={safePage <= 1}
+                  size="sm"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1 || isLoading}
+                  className="h-8 text-xs px-3"
                 >
+                  <ChevronLeft className="h-3.5 w-3.5 mr-1" />
                   Previous
                 </Button>
-                <span className="font-medium">
-                  Page {safePage} of {totalPages}
-                </span>
+                <div className="text-xs font-medium text-slate-600 min-w-[2rem] text-center">
+                  {safePage}
+                </div>
                 <Button
-                  size="sm"
                   variant="outline"
-                  disabled={safePage >= totalPages}
+                  size="sm"
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages || isLoading}
+                  className="h-8 text-xs px-3"
                 >
                   Next
+                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
                 </Button>
               </div>
             </div>
@@ -419,7 +416,7 @@ export default function ProductCombosTab() {
 
       {selectedCombo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setSelectedCombo(null)}
         >
           <div

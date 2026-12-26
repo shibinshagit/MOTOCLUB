@@ -59,7 +59,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -74,7 +74,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -88,7 +88,7 @@ export async function getNotifications(
             ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
           )
           AND (
-            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+            ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
           )
         ORDER BY created_at DESC
         LIMIT ${limit}
@@ -104,7 +104,7 @@ export async function getNotifications(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
         )
     `
     const unreadCount = Number(unreadCountResult[0]?.count || 0)
@@ -167,7 +167,7 @@ export async function getUnreadNotificationCount(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
         )
     `
     return { success: true, count: Number(result[0]?.count || 0) }
@@ -241,7 +241,7 @@ export async function markAllNotificationsAsChecked(
           ${isStaffRole}::boolean IS FALSE OR (type IN ('new_lead', 'follow_up_reminder') OR (data->>'targetRole') = 'staff')
         )
         AND (
-          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request') OR (data->>'targetRole') = 'admin')
+          ${isAdminRole}::boolean IS FALSE OR (type IN ('order', 'postponed', 'reject', 'bulk_order', 'attendance_request', 'staff_request', 'combo_approval_request') OR (data->>'targetRole') = 'admin')
         )
     `
     return { success: true, unreadCount: 0 }
@@ -665,6 +665,76 @@ export async function checkAndSendFollowUpReminders(
   } catch (error: any) {
     console.error("Error checking and sending follow-up reminders:", error)
     return { success: false, count: 0, message: error?.message || "Failed to check reminders" }
+  }
+}
+
+export async function createComboApprovalNotification(params: {
+  comboId: number
+  comboName: string
+  deviceId?: number | null
+  companyId?: number | null
+}): Promise<{ success: boolean }> {
+  try {
+    const { comboId, comboName, deviceId, companyId } = params
+    if (!comboId || !comboName) return { success: false }
+
+    let targetDeviceIds: number[] = []
+    if (deviceId && !isNaN(Number(deviceId))) {
+      targetDeviceIds = [Number(deviceId)]
+    } else if (companyId && !isNaN(Number(companyId))) {
+      const devices = await sql`SELECT id FROM devices WHERE company_id = ${companyId}`
+      targetDeviceIds = devices.map((d: any) => Number(d.id)).filter((id: number) => !isNaN(id) && id > 0)
+    }
+
+    if (targetDeviceIds.length === 0) return { success: true }
+
+    const title = "Combo Approval Request"
+    const message = `New combo "${comboName}" is waiting for your approval.`
+    const dataPayload = {
+      targetRole: "admin",
+      comboId,
+      comboName,
+    }
+
+    for (const targetId of targetDeviceIds) {
+      const inserted = await sql`
+        INSERT INTO notifications (
+          device_id,
+          company_id,
+          type,
+          title,
+          message,
+          data,
+          status,
+          created_at
+        ) VALUES (
+          ${targetId},
+          ${companyId || null},
+          'combo_approval_request',
+          ${title},
+          ${message},
+          ${JSON.stringify(dataPayload)},
+          'unchecked',
+          NOW()
+        )
+        RETURNING id, device_id, company_id, type, title, message, data, status, created_at
+      `
+
+      if (inserted?.[0]) {
+        emitNotificationToDevice(targetId, {
+          ...inserted[0],
+          id: Number(inserted[0].id),
+          device_id: Number(inserted[0].device_id),
+          company_id: inserted[0].company_id ? Number(inserted[0].company_id) : null,
+          data: dataPayload,
+        })
+      }
+    }
+
+    return { success: true }
+  } catch (error) {
+    console.error("Error creating combo approval notification:", error)
+    return { success: false }
   }
 }
 

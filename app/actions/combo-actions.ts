@@ -2,6 +2,7 @@
 
 import { sql } from "@/lib/db"
 import { getStaffSession } from "@/lib/staff-session"
+import { createComboApprovalNotification } from "@/app/actions/notification-actions"
 import {
   ComboFormInput,
   ComboProductOption,
@@ -158,8 +159,7 @@ export async function getProductCombos(): Promise<{
             created_at::text AS created_at,
             updated_at::text AS updated_at
           FROM product_combos
-          WHERE company_id = (SELECT company_id FROM devices WHERE id = ${deviceId})
-             OR (company_id IS NULL AND device_id = ${deviceId})
+          WHERE device_id = ${deviceId}
           ORDER BY created_at DESC
         `
       : await sql`
@@ -457,14 +457,25 @@ export async function requestComboApproval(id: number): Promise<{
   error?: string
 }> {
   try {
-    await sql`
+    const session = await getStaffSession()
+    const [updated] = await sql`
       UPDATE product_combos
       SET
         approval_status = 'pending',
         rejection_reason = NULL,
+        device_id = COALESCE(device_id, ${session?.deviceId || null}),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id}
+      RETURNING id, name, device_id, company_id
     `
+    if (updated) {
+      await createComboApprovalNotification({
+        comboId: Number(updated.id),
+        comboName: updated.name,
+        deviceId: updated.device_id ? Number(updated.device_id) : session?.deviceId || null,
+        companyId: updated.company_id ? Number(updated.company_id) : null,
+      })
+    }
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message || "Failed to request combo approval" }
@@ -735,10 +746,7 @@ export async function getApprovedLiveCombos(deviceId?: number): Promise<{
             AND is_active = true
             AND (start_date IS NULL OR start_date <= CURRENT_DATE)
             AND (end_date IS NULL OR end_date >= CURRENT_DATE)
-            AND (
-              company_id = (SELECT company_id FROM devices WHERE id = ${deviceId})
-              OR (company_id IS NULL AND device_id = ${deviceId})
-            )
+            AND device_id = ${deviceId}
           ORDER BY created_at DESC
         `
       : await sql`
