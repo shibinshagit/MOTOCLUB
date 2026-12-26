@@ -7,7 +7,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Plus, Trash2, CheckCircle2, User, Phone, MapPin, Loader2, AlertCircle } from "lucide-react"
+import { Plus, Trash2, CheckCircle2, User, Phone, MapPin, Loader2, AlertCircle, Layers } from "lucide-react"
+import SelectComboModal, { SelectedComboOrderItem } from "@/components/shared/select-combo-modal"
+import { ProductCombo, getMinimumRequiredComboItems } from "@/lib/combo-utils"
 import { useToast } from "@/components/ui/use-toast"
 import { useSelector } from "react-redux"
 import { selectDeviceId, selectDeviceCurrency } from "@/store/slices/deviceSlice"
@@ -467,10 +469,38 @@ export function JobCardForm({
     ])
   }
 
+  const [isComboModalOpen, setIsComboModalOpen] = useState(false)
+
+  const handleAddComboItems = (combo: ProductCombo, items: SelectedComboOrderItem[]) => {
+    const newRows = items.map((item) => ({
+      id: crypto.randomUUID(),
+      productId: item.product_id,
+      productName: item.product_name,
+      productObj: null,
+      variantId: item.variant_id ?? null,
+      variantName: item.variant_name || "",
+      quantity: item.quantity,
+      price: item.applied_unit_price,
+      msp: item.applied_unit_price,
+      costPrice: 0,
+      comboId: combo.id,
+      comboName: combo.name,
+      comboOriginalPrice: item.original_price,
+      comboOfferPrice: item.offer_price,
+      comboTotalItems: combo.items.length,
+    }))
+
+    setProducts((prev: any[]) => {
+      const nonEmpty = prev.filter((p) => p.productId !== null)
+      return [...nonEmpty, ...newRows]
+    })
+  }
+
   const removeProductRow = (id: string) => {
-    if (products.length > 1) {
-      setProducts(products.filter((p) => p.id !== id))
-    } else {
+    const removed = products.find((p: any) => p.id === id) as any
+    const remaining = products.filter((p: any) => p.id !== id)
+
+    if (remaining.length === 0) {
       setProducts([{
         id: crypto.randomUUID(),
         productId: null,
@@ -483,7 +513,31 @@ export function JobCardForm({
         msp: 0,
         costPrice: 0,
       }])
+      return
     }
+
+    if (removed?.comboId) {
+      const comboId = removed.comboId
+      const comboRemaining = remaining.filter((p: any) => p.comboId === comboId)
+      const totalItems = removed.comboTotalItems || comboRemaining.length + 1
+      const minRequired = getMinimumRequiredComboItems(totalItems)
+      if (comboRemaining.length > 0 && comboRemaining.length < minRequired) {
+        setProducts(
+          remaining.map((p: any) =>
+            p.comboId === comboId && p.comboOriginalPrice !== undefined
+              ? { ...p, price: p.comboOriginalPrice }
+              : p
+          )
+        )
+        toast({
+          title: "Combo offer removed",
+          description: `Fewer than ${minRequired} items remain for "${removed.comboName}". Remaining items reverted to regular price.`,
+        })
+        return
+      }
+    }
+
+    setProducts(remaining)
   }
 
   const updateProductRow = (id: string, field: keyof ProductRow, value: any) => {
@@ -1448,9 +1502,21 @@ export function JobCardForm({
             </div>
           </div>
 
-          <Button type="button" variant="outline" onClick={addProductRow} className="w-full border-dashed border-gray-300 hover:border-gray-400 hover:bg-gray-50/50">
-            <Plus className="h-4 w-4 mr-2 text-gray-500" /> Add Product Row
-          </Button>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button type="button" variant="outline" onClick={addProductRow} className="flex-1 border-dashed border-gray-300 hover:border-gray-400 hover:bg-gray-50/50">
+              <Plus className="h-4 w-4 mr-2 text-gray-500" /> Add Product Row
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setIsComboModalOpen(true)} className="sm:w-auto border-dashed border-indigo-300 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50/50">
+              <Layers className="h-4 w-4 mr-2" /> Add Combo
+            </Button>
+          </div>
+
+          <SelectComboModal
+            isOpen={isComboModalOpen}
+            onClose={() => setIsComboModalOpen(false)}
+            deviceId={deviceId ?? undefined}
+            onAddComboItems={handleAddComboItems}
+          />
 
           {/* Notes, Payment Details & Totals Section (Full Width Stack) */}
           <div className="space-y-4 pt-4 border-t border-gray-100">
