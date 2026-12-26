@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/components/ui/use-toast"
-import { ComboStatus, ProductCombo, getComboStatus } from "@/lib/combo-utils"
+import { ComboApprovalStatus, ComboStatus, ProductCombo, getComboStatus } from "@/lib/combo-utils"
 import {
   deleteProductCombo,
   getProductCombos,
@@ -21,6 +21,12 @@ const STATUS_STYLES: Record<ComboStatus, { label: string; className: string }> =
   inactive: { label: "Inactive", className: "bg-slate-100 text-slate-700" },
   scheduled: { label: "Scheduled", className: "bg-blue-100 text-blue-800" },
   expired: { label: "Expired", className: "bg-amber-100 text-amber-800" },
+}
+
+const APPROVAL_STYLES: Record<ComboApprovalStatus, { label: string; className: string }> = {
+  pending: { label: "Pending", className: "bg-amber-100 text-amber-800" },
+  approved: { label: "Approved", className: "bg-emerald-100 text-emerald-800" },
+  rejected: { label: "Rejected", className: "bg-red-100 text-red-800" },
 }
 
 export default function ProductCombosTab() {
@@ -188,6 +194,7 @@ export default function ProductCombosTab() {
                 {paginatedCombos.map((combo) => {
                   const status = getComboStatus(combo)
                   const badge = STATUS_STYLES[status]
+                  const approvalBadge = APPROVAL_STYLES[combo.approval_status || "pending"]
                   const savings = Math.max(0, combo.original_total - combo.combo_price)
 
                   return (
@@ -260,6 +267,11 @@ export default function ProductCombosTab() {
                             className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.className}`}
                           >
                             {badge.label}
+                          </span>
+                          <span
+                            className={`text-xs font-medium px-2 py-0.5 rounded-full ${approvalBadge.className}`}
+                          >
+                            {approvalBadge.label}
                           </span>
                         </div>
                       </td>
@@ -384,6 +396,13 @@ export default function ProductCombosTab() {
                     >
                       {STATUS_STYLES[getComboStatus(selectedCombo)].label}
                     </span>
+                    <span
+                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                        APPROVAL_STYLES[selectedCombo.approval_status || "pending"].className
+                      }`}
+                    >
+                      {APPROVAL_STYLES[selectedCombo.approval_status || "pending"].label}
+                    </span>
                   </div>
                   {selectedCombo.description && (
                     <p className="text-xs text-slate-500 mt-0.5">{selectedCombo.description}</p>
@@ -396,6 +415,13 @@ export default function ProductCombosTab() {
             </div>
 
             <div className="p-6 overflow-y-auto space-y-5">
+              {selectedCombo.approval_status === "rejected" && selectedCombo.rejection_reason && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  <span className="font-semibold">Rejection Reason: </span>
+                  {selectedCombo.rejection_reason}
+                </div>
+              )}
+
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Calendar className="h-4 w-4 text-slate-400" />
                 <span>

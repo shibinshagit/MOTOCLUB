@@ -1886,6 +1886,10 @@ async function migrate() {
         end_date DATE,
         device_id INTEGER,
         company_id INTEGER,
+        approval_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        reviewed_by INTEGER,
+        reviewed_at TIMESTAMPTZ,
+        rejection_reason TEXT,
         created_by INTEGER,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -1894,6 +1898,10 @@ async function migrate() {
     await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS image_url TEXT;`
     await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS device_id INTEGER;`
     await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS company_id INTEGER;`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'pending';`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS reviewed_by INTEGER;`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;`
+    await sql`ALTER TABLE product_combos ADD COLUMN IF NOT EXISTS rejection_reason TEXT;`
     await sql`
       CREATE TABLE IF NOT EXISTS product_combo_items (
         id SERIAL PRIMARY KEY,
@@ -1908,6 +1916,7 @@ async function migrate() {
     `
     await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_active_dates ON product_combos (is_active, start_date, end_date);`
     await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_company_device ON product_combos (company_id, device_id);`
+    await sql`CREATE INDEX IF NOT EXISTS idx_product_combos_approval ON product_combos (approval_status, is_active, start_date, end_date);`
     await sql`CREATE INDEX IF NOT EXISTS idx_product_combo_items_combo_id ON product_combo_items (combo_id);`
     await seedAdmin()
   } catch {

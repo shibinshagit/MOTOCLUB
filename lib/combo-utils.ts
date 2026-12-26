@@ -1,4 +1,5 @@
 export type ComboStatus = "active" | "inactive" | "scheduled" | "expired"
+export type ComboApprovalStatus = "pending" | "approved" | "rejected"
 
 export interface ComboVariantInfo {
   id: number
@@ -44,6 +45,10 @@ export interface ProductCombo {
   is_active: boolean
   start_date?: string | null
   end_date?: string | null
+  approval_status?: ComboApprovalStatus
+  reviewed_by?: number | null
+  reviewed_at?: string | null
+  rejection_reason?: string | null
   created_by?: number | null
   created_at?: string
   updated_at?: string
@@ -118,4 +123,13 @@ export function getComboStatus(combo: {
   if (start && today < start) return "scheduled"
   if (end && today > end) return "expired"
   return "active"
+}
+
+export function isComboLive(combo: {
+  is_active: boolean
+  start_date?: string | null
+  end_date?: string | null
+  approval_status?: ComboApprovalStatus
+}): boolean {
+  return combo.approval_status === "approved" && getComboStatus(combo) === "active"
 }

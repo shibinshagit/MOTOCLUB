@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Building2, ChevronLeft, ChevronRight, LayoutGrid, LayoutDashboard } from "lucide-react"
+import { Building2, ChevronLeft, ChevronRight, LayoutGrid, LayoutDashboard, Layers } from "lucide-react"
 import { Loader2 } from "lucide-react"
 
 type Company = {
@@ -35,6 +35,7 @@ export default function AdminSidebar({
   const activeCompanyId = getActiveCompanyId(pathname || "")
   const isCompaniesHome = pathname === "/admin/companies"
   const isDashboard = pathname === "/admin/dashboard"
+  const isComboApprovals = pathname === "/admin/combo-approvals"
   const isDrawer = Boolean(onClose)
   const isCollapsed = isDrawer ? false : collapsed
 
@@ -80,12 +81,23 @@ export default function AdminSidebar({
         <Link
           href="/admin/companies"
           onClick={onClose}
-          className={`mb-4 flex w-full items-center rounded-lg border border-transparent p-3 text-left transition-colors hover:border-border hover:bg-muted/60 ${
+          className={`mb-1.5 flex w-full items-center rounded-lg border border-transparent p-3 text-left transition-colors hover:border-border hover:bg-muted/60 ${
             isCompaniesHome ? "border-l-2 border-l-primary bg-accent text-accent-foreground" : ""
           } ${isCollapsed ? "justify-center" : "gap-3"}`}
         >
           <LayoutGrid className={`h-4 w-4 shrink-0 ${isCompaniesHome ? "text-primary" : "text-muted-foreground"}`} />
           {!isCollapsed && <span className="text-sm font-medium text-gray-900">Overview</span>}
+        </Link>
+
+        <Link
+          href="/admin/combo-approvals"
+          onClick={onClose}
+          className={`mb-4 flex w-full items-center rounded-lg border border-transparent p-3 text-left transition-colors hover:border-border hover:bg-muted/60 ${
+            isComboApprovals ? "border-l-2 border-l-primary bg-accent text-accent-foreground" : ""
+          } ${isCollapsed ? "justify-center" : "gap-3"}`}
+        >
+          <Layers className={`h-4 w-4 shrink-0 ${isComboApprovals ? "text-primary" : "text-muted-foreground"}`} />
+          {!isCollapsed && <span className="text-sm font-medium text-gray-900">Combo Approvals</span>}
         </Link>
 
         {!isCollapsed && (
