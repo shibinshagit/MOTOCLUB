@@ -84,7 +84,7 @@ import { activateStaff, clearStaff, selectActiveStaff, setStaff } from "@/store/
 import { getStaffForAuthentication } from "@/app/actions/staff-actions"
 import { selectDateRange } from "@/store/slices/dateRangeSlice"
 
-type TabType = "home" | "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
+type TabType = "home" | "sale" | "sales" | "sales-orders" | "purchase" | "product" | "trending" | "customer" | "crm-leads" | "transfer" | "accounting" | "supplier" | "platform" | "combo-approvals" | "master" | "attendance" | "requests" | "returns" | "admin-dashboard" | "products-to-purchase" | "profile"
 
 const DEFAULT_CONTENT_TAB: TabType = "home"
 
@@ -156,7 +156,7 @@ export function Dashboard({
     if (param === "sales" || param === "sales-orders") return "sale"
     if (
       param &&
-      ["home", "sale", "sales", "purchase", "product", "trending", "customer", "crm-leads", "transfer", "accounting", "supplier", "platform", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
+      ["home", "sale", "sales", "purchase", "product", "trending", "customer", "crm-leads", "transfer", "accounting", "supplier", "platform", "combo-approvals", "master", "attendance", "requests", "returns", "admin-dashboard", "products-to-purchase", "profile"].includes(
         param,
       )
     ) {
@@ -782,7 +782,7 @@ export function Dashboard({
         case "platform":
           return <PlatformTab userId={device?.id ?? 0} />
         case "combo-approvals":
-          return <ComboApprovalsTab />
+          return <ComboApprovalsTab deviceId={device?.id} />
         case "master":
           return <MasterDataTab userId={device?.id ?? 0} />
         case "home":

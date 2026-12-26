@@ -21,7 +21,7 @@ const STATUS_STYLES: Record<ComboStatus, { label: string; className: string }> =
   expired: { label: "Expired", className: "bg-amber-100 text-amber-800" },
 }
 
-export default function ComboApprovalsTab() {
+export default function ComboApprovalsTab({ deviceId }: { deviceId?: number } = {}) {
   const { toast } = useToast()
   const [activeTab, setActiveTab] = useState<"requests" | "approved">("requests")
   const [pendingCombos, setPendingCombos] = useState<ProductCombo[]>([])
@@ -37,8 +37,8 @@ export default function ComboApprovalsTab() {
   const loadData = useCallback(async () => {
     setIsLoading(true)
     const [pendingRes, approvedRes] = await Promise.all([
-      getPendingComboApprovals(),
-      getApprovedComboApprovals(),
+      getPendingComboApprovals(deviceId),
+      getApprovedComboApprovals(deviceId),
     ])
     if (pendingRes.success && pendingRes.combos) {
       setPendingCombos(pendingRes.combos)
@@ -53,7 +53,7 @@ export default function ComboApprovalsTab() {
       setApprovedCombos(approvedRes.combos)
     }
     setIsLoading(false)
-  }, [toast])
+  }, [toast, deviceId])
 
   useEffect(() => {
     loadData()

@@ -482,35 +482,40 @@ export async function requestComboApproval(id: number): Promise<{
   }
 }
 
-export async function getPendingComboApprovals(): Promise<{
+export async function getPendingComboApprovals(deviceId?: number): Promise<{
   success: boolean
   combos?: ProductCombo[]
   error?: string
 }> {
   try {
-    const combosRows = await sql`
-      SELECT
-        id,
-        name,
-        description,
-        image_url,
-        original_total::numeric AS original_total,
-        calculated_total::numeric AS calculated_total,
-        combo_price::numeric AS combo_price,
-        is_active,
-        start_date::text AS start_date,
-        end_date::text AS end_date,
-        approval_status,
-        reviewed_by,
-        reviewed_at::text AS reviewed_at,
-        rejection_reason,
-        created_by,
-        created_at::text AS created_at,
-        updated_at::text AS updated_at
-      FROM product_combos
-      WHERE approval_status = 'pending'
-      ORDER BY created_at DESC
-    `
+    const combosRows = deviceId
+      ? await sql`
+          SELECT
+            id, name, description, image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active, start_date::text AS start_date, end_date::text AS end_date,
+            approval_status, reviewed_by, reviewed_at::text AS reviewed_at, rejection_reason,
+            created_by, created_at::text AS created_at, updated_at::text AS updated_at
+          FROM product_combos
+          WHERE approval_status = 'pending'
+            AND device_id = ${deviceId}
+          ORDER BY created_at DESC
+        `
+      : await sql`
+          SELECT
+            id, name, description, image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active, start_date::text AS start_date, end_date::text AS end_date,
+            approval_status, reviewed_by, reviewed_at::text AS reviewed_at, rejection_reason,
+            created_by, created_at::text AS created_at, updated_at::text AS updated_at
+          FROM product_combos
+          WHERE approval_status = 'pending'
+          ORDER BY created_at DESC
+        `
 
     const comboIds = combosRows.map((c: any) => c.id)
     let itemRows: any[] = []
@@ -580,35 +585,40 @@ export async function getPendingComboApprovals(): Promise<{
   }
 }
 
-export async function getApprovedComboApprovals(): Promise<{
+export async function getApprovedComboApprovals(deviceId?: number): Promise<{
   success: boolean
   combos?: ProductCombo[]
   error?: string
 }> {
   try {
-    const combosRows = await sql`
-      SELECT
-        id,
-        name,
-        description,
-        image_url,
-        original_total::numeric AS original_total,
-        calculated_total::numeric AS calculated_total,
-        combo_price::numeric AS combo_price,
-        is_active,
-        start_date::text AS start_date,
-        end_date::text AS end_date,
-        approval_status,
-        reviewed_by,
-        reviewed_at::text AS reviewed_at,
-        rejection_reason,
-        created_by,
-        created_at::text AS created_at,
-        updated_at::text AS updated_at
-      FROM product_combos
-      WHERE approval_status = 'approved'
-      ORDER BY reviewed_at DESC NULLS LAST, created_at DESC
-    `
+    const combosRows = deviceId
+      ? await sql`
+          SELECT
+            id, name, description, image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active, start_date::text AS start_date, end_date::text AS end_date,
+            approval_status, reviewed_by, reviewed_at::text AS reviewed_at, rejection_reason,
+            created_by, created_at::text AS created_at, updated_at::text AS updated_at
+          FROM product_combos
+          WHERE approval_status = 'approved'
+            AND device_id = ${deviceId}
+          ORDER BY reviewed_at DESC NULLS LAST, created_at DESC
+        `
+      : await sql`
+          SELECT
+            id, name, description, image_url,
+            original_total::numeric AS original_total,
+            calculated_total::numeric AS calculated_total,
+            combo_price::numeric AS combo_price,
+            is_active, start_date::text AS start_date, end_date::text AS end_date,
+            approval_status, reviewed_by, reviewed_at::text AS reviewed_at, rejection_reason,
+            created_by, created_at::text AS created_at, updated_at::text AS updated_at
+          FROM product_combos
+          WHERE approval_status = 'approved'
+          ORDER BY reviewed_at DESC NULLS LAST, created_at DESC
+        `
 
     const comboIds = combosRows.map((c: any) => c.id)
     let itemRows: any[] = []
