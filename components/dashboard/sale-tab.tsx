@@ -28,7 +28,10 @@ import {
   EyeOff,
   Edit,
   X,
+  Layers,
 } from "lucide-react"
+import SelectComboModal, { SelectedComboOrderItem } from "@/components/shared/select-combo-modal"
+import { ProductCombo, getMinimumRequiredComboItems } from "@/lib/combo-utils"
 import { JobCardWhatsappConfirmation } from "@/components/shared/job-card/job-card-whatsapp-confirmation"
 import { syncSalesReadSideEffects, deleteSale, addSale, getSaleDetails, updateSale } from "@/app/actions/sale-actions"
 import { useToast } from "@/components/ui/use-toast"
@@ -734,14 +737,65 @@ export default function SaleTab({
     ])
   }, [])
 
-  const removeProductRow = useCallback((id: string) => {
+  const [isComboModalOpen, setIsComboModalOpen] = useState(false)
+
+  const handleAddComboItems = useCallback((combo: ProductCombo, items: SelectedComboOrderItem[]) => {
+    const newRows: any[] = items.map((item) => ({
+      id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
+      productId: item.product_id,
+      productName: item.product_name,
+      variantId: item.variant_id ?? undefined,
+      variantName: item.variant_name || undefined,
+      quantity: item.quantity,
+      price: item.applied_unit_price,
+      cost: 0,
+      stock: 0,
+      total: Number((item.applied_unit_price * item.quantity).toFixed(2)),
+      notes: "",
+      comboId: combo.id,
+      comboName: combo.name,
+      comboOriginalPrice: item.original_price,
+      comboOfferPrice: item.offer_price,
+      comboTotalItems: combo.items.length,
+    }))
+
     setProducts(prev => {
-      if (prev.length > 1) {
-        return prev.filter((product) => product.id !== id)
-      }
-      return prev
+      const nonEmpty = prev.filter((p) => p.productId !== null && p.productId !== undefined)
+      return [...nonEmpty, ...newRows]
     })
   }, [])
+
+  const removeProductRow = useCallback((id: string) => {
+    setProducts(prev => {
+      if (prev.length <= 1) return prev
+      const removed = prev.find((p) => p.id === id) as any
+      const remaining = prev.filter((product) => product.id !== id)
+
+      if (removed?.comboId) {
+        const comboId = removed.comboId
+        const comboRemaining = remaining.filter((p: any) => p.comboId === comboId)
+        const totalItems = removed.comboTotalItems || comboRemaining.length + 1
+        const minRequired = getMinimumRequiredComboItems(totalItems)
+        if (comboRemaining.length > 0 && comboRemaining.length < minRequired) {
+          toast({
+            title: "Combo offer removed",
+            description: `Fewer than ${minRequired} items remain for "${removed.comboName}". Remaining items reverted to regular price.`,
+          })
+          return remaining.map((p: any) =>
+            p.comboId === comboId && p.comboOriginalPrice !== undefined
+              ? {
+                  ...p,
+                  price: p.comboOriginalPrice,
+                  total: Number((p.comboOriginalPrice * (p.quantity || 1)).toFixed(2)),
+                }
+              : p
+          )
+        }
+      }
+
+      return remaining
+    })
+  }, [toast])
 
   const updateProductRow = useCallback((id: string, updates: Partial<ProductRow>) => {
     setProducts(prev => prev.map((product) => {
@@ -2624,6 +2678,17 @@ export default function SaleTab({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                onClick={() => setIsComboModalOpen(true)}
+                                className="flex items-center gap-1 border-indigo-300 text-indigo-700 hover:bg-indigo-50 h-7 text-xs bg-transparent"
+                              >
+                                <Layers className="h-3 w-3" />
+                                Combo
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
                                 onClick={addProductRow}
                                 className="flex items-center gap-1 border-gray-300 text-gray-900 hover:bg-gray-50 h-7 text-xs bg-transparent"
                               >
@@ -2633,6 +2698,12 @@ export default function SaleTab({
                             </div>
                           </div>
                           {memoizedProductTable}
+                          <SelectComboModal
+                            isOpen={isComboModalOpen}
+                            onClose={() => setIsComboModalOpen(false)}
+                            deviceId={userId}
+                            onAddComboItems={handleAddComboItems}
+                          />
                         </div>
                         <div className="w-full lg:w-[30%] flex flex-col bg-white min-h-0">
                           <div className="p-3 border-b border-gray-200 overflow-y-auto flex-1">
